@@ -173,13 +173,13 @@ var init_ed25519 = __esm({
 });
 
 // packages/signing/src/keys.ts
-function decodePkcs8(text2) {
-  const body = text2.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g, "").replace(/-----END [A-Z ]*PRIVATE KEY-----/g, "").replace(/\s+/g, "");
+function decodePkcs8(text3) {
+  const body = text3.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g, "").replace(/-----END [A-Z ]*PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!body) throw new Error("decodePkcs8: empty key");
   return fromBase64Strict(body);
 }
-function decodeRawPublicKey(text2) {
-  const bytes = fromBase64Strict(text2.replace(/\s+/g, ""));
+function decodeRawPublicKey(text3) {
+  const bytes = fromBase64Strict(text3.replace(/\s+/g, ""));
   if (bytes.length !== 32) throw new Error(`decodeRawPublicKey: expected 32 bytes, got ${bytes.length}`);
   return bytes;
 }
@@ -226,7 +226,7 @@ var init_src = __esm({
 init_src();
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync as readFileSync2, mkdirSync, writeFileSync } from "node:fs";
-import { join as join2 } from "node:path";
+import { dirname, join as join2 } from "node:path";
 
 // packages/domain/src/geo/cell.ts
 var CELL_METERS = 1e3;
@@ -9624,8 +9624,8 @@ function ko_default() {
 }
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text2) => {
-  return text2.charAt(0).toUpperCase() + text2.slice(1);
+var capitalizeFirstCharacter = (text3) => {
+  return text3.charAt(0).toUpperCase() + text3.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -20018,9 +20018,9 @@ var flagConfigSchema = external_exports.strictObject({
 });
 var featuresShape = {
   flags: external_exports.record(external_exports.string(), flagConfigSchema).describe(
-    "Client rollout flags (enabled, minBuild, rollout percent of sha256(installationId + name) % 100). RESERVED: as of 2026-10-06 nothing reads any flag (no platform service; no iOS build to date calls ConfigClient.flag). Required by every iOS build to date (437-581 and main, as of 2026-10-06), so the map stays."
+    "Remote switches (enabled, rollout, minBuild). The iOS app reads quiz_compare (absent = off) and offline_place_titles (absent = on); nothing reads any other flag. Required, every entry well formed, by every iOS build up to 1012."
   ),
-  auth: external_exports.strictObject({ providers: external_exports.array(external_exports.string()).min(1) }).describe("Informational: the api serves the providers it composes and the app shows its compiled sign-in options. Required by every iOS build to date (437-581 and main, as of 2026-10-06).")
+  auth: external_exports.strictObject({ providers: external_exports.array(external_exports.string()).min(1) }).describe("Informational: the api serves the providers it composes and the app shows its compiled sign-in options. Required by every iOS build up to 1012.")
 };
 var featuresSchema = external_exports.strictObject(featuresShape);
 
@@ -20036,12 +20036,74 @@ var headerShape = {
 };
 var docHeaderSchema = external_exports.strictObject(headerShape);
 
+// packages/domain/src/content/emergency.ts
+var EMERGENCY_DOC_VERSION = 1;
+var EMERGENCY_NAME_MAX = 120;
+var EMERGENCY_DISPLAY_MAX = 64;
+var EMERGENCY_HOURS_MAX = 120;
+var EMERGENCY_NOTE_MAX = 200;
+var EMERGENCY_PUBLISHER_MAX = 120;
+var EMERGENCY_URL_MAX = 1024;
+var EMERGENCY_DOC_MAX_BYTES = 2e6;
+var EMERGENCY_CATEGORIES = ["general", "police", "ambulance", "fire", "rescue", "disaster_info", "gas", "red_cross", "crisis"];
+var EMERGENCY_LINK_KINDS = ["disaster_authority", "red_cross", "evacuation_sites", "national_health_service"];
+var text = (max) => external_exports.string().min(1).max(max).refine((s) => s === s.trim(), { message: "leading or trailing whitespace" });
+var localized = (max) => external_exports.strictObject({ en: text(max), ru: text(max) });
+var httpsUrl = external_exports.string().max(EMERGENCY_URL_MAX).regex(/^https:\/\/[^/\\?#\s][^\\\s]*$/).pipe(external_exports.url());
+var emergencySourceSchema = external_exports.strictObject({
+  publisher: text(EMERGENCY_PUBLISHER_MAX),
+  url: httpsUrl
+});
+var emergencyEntrySchema = external_exports.strictObject({
+  category: external_exports.enum(EMERGENCY_CATEGORIES),
+  name: localized(EMERGENCY_NAME_MAX),
+  /** What the app puts after `tel:`: digits, optionally a leading +, 2 to 15 digits. It may start with 0. */
+  dial: external_exports.string().regex(/^\+?[0-9]{2,15}$/),
+  /** The number as the country prints it ("1-800-RED CROSS (1-800-733-2767)"). */
+  display: text(EMERGENCY_DISPLAY_MAX),
+  hours: localized(EMERGENCY_HOURS_MAX).optional(),
+  note: localized(EMERGENCY_NOTE_MAX).optional(),
+  source: emergencySourceSchema
+});
+var emergencyLinkSchema = external_exports.strictObject({
+  kind: external_exports.enum(EMERGENCY_LINK_KINDS),
+  name: localized(EMERGENCY_NAME_MAX),
+  url: httpsUrl
+});
+var emergencyCountrySchema = external_exports.strictObject({
+  iso2: external_exports.string().regex(/^[A-Z]{2}$/),
+  /** Overrides the document's `checkedOn` after a partial re-check. */
+  checkedOn: external_exports.iso.date().optional(),
+  entries: external_exports.array(emergencyEntrySchema).min(1).refine((entries) => new Set(entries.map((e) => `${e.dial} ${e.category}`)).size === entries.length, { message: "duplicate (dial, category) in a country" }),
+  /** Always present, and empty for a country with no official links. */
+  links: external_exports.array(emergencyLinkSchema)
+});
+var emergencyDocSchema = external_exports.strictObject({
+  version: external_exports.literal(EMERGENCY_DOC_VERSION),
+  /**
+   * What decides whether a device takes this document: it never replaces its copy with an older one. Whole seconds in
+   * UTC, one spelling, so two stamps compare the same way as text and as dates.
+   */
+  generatedAt: external_exports.iso.datetime({ precision: 0 }),
+  /** The date shown under the numbers: when they were checked against official sources. */
+  checkedOn: external_exports.iso.date(),
+  countries: external_exports.array(emergencyCountrySchema).min(1).refine((countries) => new Set(countries.map((c) => c.iso2)).size === countries.length, { message: "duplicate iso2" })
+});
+function parseEmergencyDoc(raw) {
+  return emergencyDocSchema.parse(raw);
+}
+function parseEmergencyBytes(bytes) {
+  if (bytes.byteLength > EMERGENCY_DOC_MAX_BYTES) {
+    throw new RangeError(`emergency document is ${bytes.byteLength} bytes, the app reads at most ${EMERGENCY_DOC_MAX_BYTES}`);
+  }
+  return parseEmergencyDoc(JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes)));
+}
+
 // packages/domain/src/config/ios-config.ts
 var IOS_DATA_SOURCES = ["directOrigins", "feed", "feedWithFallback", "feedRewind"];
-var LEARN_PACK_HOSTS = ["data.theshelter.app", "data-staging.theshelter.app", "data-dev.theshelter.app"];
-var LEARN_PACK_URL_SHAPE = new RegExp(`^https://(${LEARN_PACK_HOSTS.map((h) => h.replaceAll(".", "\\.")).join("|")})/v1/content/learn/[0-9a-f]{64}\\.json$`);
-var learnPackPath = (sha256) => `/v1/content/learn/${sha256}.json`;
-function learnPackUrlError(url2, sha256) {
+var DATA_HOSTS = ["data.theshelter.app", "data-staging.theshelter.app", "data-dev.theshelter.app"];
+var contentUrlShape = (dir) => new RegExp(`^https://(${DATA_HOSTS.map((h) => h.replaceAll(".", "\\.")).join("|")})/v1/content/${dir}/[0-9a-f]{64}\\.json$`);
+function contentUrlError(url2, path) {
   let u;
   try {
     u = new URL(url2);
@@ -20050,18 +20112,21 @@ function learnPackUrlError(url2, sha256) {
   }
   if (u.protocol !== "https:") return `${url2} is not https`;
   if (u.username !== "" || u.password !== "" || u.port !== "") return `${url2} carries credentials or a port`;
-  if (!LEARN_PACK_HOSTS.includes(u.hostname)) return `${url2}: host ${u.hostname} is not one of ${LEARN_PACK_HOSTS.join(", ")}`;
+  if (!DATA_HOSTS.includes(u.hostname)) return `${url2}: host ${u.hostname} is not one of ${DATA_HOSTS.join(", ")}`;
   if (u.search !== "" || u.hash !== "" || url2.includes("?") || url2.includes("#")) return `${url2} carries a query or a fragment`;
-  if (u.pathname !== learnPackPath(sha256)) return `${url2}: path must be exactly ${learnPackPath(sha256)}`;
+  if (u.pathname !== path) return `${url2}: path must be exactly ${path}`;
   return null;
 }
+var SHA256_HEX = /^[0-9a-f]{64}$/;
+var learnPackPath = (sha256) => `/v1/content/learn/${sha256}.json`;
+var learnPackUrlError = (url2, sha256) => contentUrlError(url2, learnPackPath(sha256));
 var learnPackEntrySchema = external_exports.strictObject({
   schema: external_exports.int().min(1).max(99),
   version: external_exports.int().min(1),
   // The pattern is the shape for JSON Schema readers; the refinement below also binds the path to this entry's sha.
-  urls: external_exports.array(external_exports.url({ protocol: /^https$/ }).max(512).regex(LEARN_PACK_URL_SHAPE)).min(1).max(3),
+  urls: external_exports.array(external_exports.url({ protocol: /^https$/ }).max(512).regex(contentUrlShape("learn"))).min(1).max(3),
   size_bytes: external_exports.int().min(1).max(2e6),
-  sha256: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  sha256: external_exports.string().regex(SHA256_HEX),
   /** The lowest CFBundleVersion that may use this entry (absent: every build that knows the schema). */
   min_build: external_exports.int().min(1).optional()
 }).superRefine((entry, ctx) => {
@@ -20076,12 +20141,68 @@ var learnPointerSchema = external_exports.strictObject({
   packs: external_exports.array(learnPackEntrySchema).min(1).max(4),
   course_floor: external_exports.record(external_exports.string().regex(LEARN_COURSE_ID), external_exports.int().min(1)).optional()
 });
+var emergencyPinnedPath = (sha256) => `/v1/content/emergency/${sha256}.json`;
+var EMERGENCY_MAX_FUTURE_MS = 36e5;
+var emergencyPointerSchema = external_exports.strictObject({
+  urls: external_exports.array(external_exports.string().max(512).regex(contentUrlShape("emergency"))).min(1).max(3),
+  size_bytes: external_exports.int().min(1).max(EMERGENCY_DOC_MAX_BYTES),
+  sha256: external_exports.string().regex(SHA256_HEX),
+  generated_at: external_exports.iso.datetime({ precision: 0 })
+}).superRefine((pointer, ctx) => {
+  if (new Set(pointer.urls).size !== pointer.urls.length) ctx.addIssue({ code: "custom", path: ["urls"], message: "duplicate url" });
+  pointer.urls.forEach((url2, i) => {
+    const error62 = contentUrlError(url2, emergencyPinnedPath(pointer.sha256));
+    if (error62) ctx.addIssue({ code: "custom", path: ["urls", i], message: error62 });
+  });
+});
+var httpsUrl2 = external_exports.string().max(512).regex(/^https:\/\/[^/\\?#\s][^\\\s]*$/).refine((url2) => external_exports.url().safeParse(url2).success, { message: "not a URL" });
+var unique = (values) => new Set(values).size === values.length;
+var uniqueMessage = { message: "must be unique" };
+var contentHiddenSchema = external_exports.strictObject({
+  /** YouTube video ids. */
+  video_ids: external_exports.array(external_exports.string().regex(/^[A-Za-z0-9_-]{11}$/)).max(100).refine(unique, uniqueMessage).optional(),
+  /** Apple Podcasts collection ids. */
+  podcast_ids: external_exports.array(external_exports.int().min(1)).max(100).refine(unique, uniqueMessage).optional(),
+  /** Publisher hosts exactly as the feed's `<source url>` has them, `www.` included. */
+  news_hosts: external_exports.array(external_exports.string().max(253).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/)).max(50).refine(unique, uniqueMessage).optional()
+});
+var placesPointerSchema = external_exports.strictObject({
+  version: external_exports.string().max(64).regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/),
+  schema: external_exports.int().min(1).max(99),
+  parts: external_exports.array(
+    external_exports.strictObject({
+      name: external_exports.string().regex(/^[a-z]{1,16}$/),
+      size_bytes: external_exports.int().min(1).max(64e6),
+      inflated_bytes: external_exports.int().min(1).max(256e6),
+      sha256: external_exports.string().regex(SHA256_HEX),
+      urls: external_exports.array(httpsUrl2).min(1).max(4).refine(unique, uniqueMessage)
+    })
+  ).min(1).max(8).refine((parts) => unique(parts.map((p) => p.name)), { message: "duplicate part name" }).refine((parts) => parts.some((p) => p.name === "core"), { message: "the core part is missing" })
+});
+var SAFETY_SCOPES = ["first_aid", "safety_guide", "tsunami", "emergency_sheet", "safety_stories"];
+var safetyTextSchema = external_exports.strictObject({
+  withdrawn: external_exports.array(
+    external_exports.strictObject({
+      id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+      scope: external_exports.enum(SAFETY_SCOPES),
+      /** The exact String Catalog key, untrimmed: the phone compares it as is. */
+      key: external_exports.string().min(1).max(700),
+      /** An issue id. The bundle is public, so never a person's name. */
+      ref: external_exports.string().regex(/^[A-Z]{2,10}-[0-9]{1,6}$/),
+      /** Bookkeeping; compared with no clock. */
+      added: external_exports.iso.date(),
+      /** The first build whose compiled text carries the fix. */
+      retire_when_build: external_exports.int().min(1).optional()
+    })
+  ).max(24).refine((entries) => unique(entries.map((e) => e.id)), { message: "duplicate id" }).refine((entries) => unique(entries.map((e) => JSON.stringify([e.scope, e.key]))), { message: "duplicate (scope, key)" })
+});
 var iosConfigShape = {
   ios_data_source: external_exports.enum(IOS_DATA_SOURCES),
   /** The copy of `kill-switches.feed_disabled` that builds before 532 read; the two must be equal (CFG-1,
    *  `crossDocErrors`), and builds from 532 turn the feed off when either says so. */
   feed_disabled: external_exports.boolean(),
-  poll: external_exports.strictObject({ manifestIntervalSeconds: external_exports.int().min(1), configIntervalSeconds: external_exports.int().min(1), jitterFraction: external_exports.number().min(0).max(1) }),
+  // configIntervalSeconds is capped at a day: a larger value would stop the delivery of every kill switch to a running app.
+  poll: external_exports.strictObject({ manifestIntervalSeconds: external_exports.int().min(1), configIntervalSeconds: external_exports.int().min(1).max(86400), jitterFraction: external_exports.number().min(0).max(1) }),
   api: external_exports.strictObject({ base: external_exports.url(), healthPath: external_exports.string(), timeoutMs: external_exports.int().min(1) }),
   data: external_exports.strictObject({ base: external_exports.url(), manifestPath: external_exports.string(), statusPath: external_exports.string() }),
   staleness: external_exports.strictObject({ delayedAfterSeconds: external_exports.int().min(1), staleAfterSeconds: external_exports.int().min(1) }),
@@ -20097,7 +20218,7 @@ var iosConfigShape = {
     version: external_exports.string().regex(/^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$/),
     url: external_exports.url({ protocol: /^https$/ }).max(512),
     size_bytes: external_exports.int().min(1).max(5e8),
-    sha256: external_exports.string().regex(/^[0-9a-f]{64}$/)
+    sha256: external_exports.string().regex(SHA256_HEX)
   }).optional(),
   /**
    * The Videos tab's curated YouTube channels (Figma-parity plan D-P2 / WP-6b). The app fetches each channel's public
@@ -20137,7 +20258,15 @@ var iosConfigShape = {
    * only). Builds that predate it ignore the key. `config-tool learn-gate` checks a changed pointer against the
    * published pack before the publish job may sign it.
    */
-  learn: learnPointerSchema.optional()
+  learn: learnPointerSchema.optional(),
+  /** Absent (or an absent list): nothing is hidden. Builds up to 1012 ignore it, like the two keys after places_db. */
+  content_hidden: contentHiddenSchema.optional(),
+  /** Absent: the app's compiled pointer. */
+  places_db: placesPointerSchema.optional(),
+  /** Absent: no request, the last verified copy stays. A change is checked by `config-tool learn-gate`. */
+  emergency: emergencyPointerSchema.optional(),
+  /** Absent: nothing is withdrawn. */
+  safety_text: safetyTextSchema.optional()
 };
 var iosConfigSchema = external_exports.strictObject(iosConfigShape);
 
@@ -20145,15 +20274,28 @@ var iosConfigSchema = external_exports.strictObject(iosConfigShape);
 var DIRECT_ORIGIN_PROVIDERS = ["usgs", "emsc"];
 var COMMUNITY_WRITE_MODES = ["normal", "readOnly", "disabled"];
 var NOTICE_SEVERITIES = ["info", "warning"];
+var SWITCH_NAMES = ["emsc_socket", "ai_event_summary", "ai_stats_summary", "ai_headline_review", "map_metal_layers", "news_preview", "area_history"];
 var localizedText = (max) => external_exports.strictObject({ en: external_exports.string().min(1).max(max), ru: external_exports.string().min(1).max(max).optional() });
+var buildBounds = { min_build: external_exports.int().min(1).optional(), max_build: external_exports.int().min(1).optional() };
+var buildRangeReversed = (v) => v.min_build !== void 0 && v.max_build !== void 0 && v.min_build > v.max_build;
 var noticeSchema = external_exports.strictObject({
   id: external_exports.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
   severity: external_exports.enum(NOTICE_SEVERITIES),
   title: localizedText(80),
   body: localizedText(500),
   url: external_exports.url({ protocol: /^https$/ }).max(512).optional(),
-  until_epoch_sec: external_exports.int().min(0).optional()
-});
+  until_epoch_sec: external_exports.int().min(0).optional(),
+  ...buildBounds
+}).refine((n) => !buildRangeReversed(n), { path: ["min_build"], message: "min_build is above max_build" });
+var osVersion = external_exports.string().regex(/^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$/);
+var osRangeReversed = (v) => {
+  if (v.min_os === void 0 || v.max_os === void 0) return false;
+  const [minMajor, minMinor] = v.min_os.split(".").map(Number);
+  const [maxMajor, maxMinor] = v.max_os.split(".").map(Number);
+  return minMajor > maxMajor || minMajor === maxMajor && minMinor > maxMinor;
+};
+var offEntrySchema = external_exports.strictObject({ name: external_exports.enum(SWITCH_NAMES), ...buildBounds, min_os: osVersion.optional(), max_os: osVersion.optional() }).refine((e) => !buildRangeReversed(e), { path: ["min_build"], message: "min_build is above max_build" }).refine((e) => !osRangeReversed(e), { path: ["min_os"], message: "min_os is above max_os" });
+var offEntryKey = (e) => JSON.stringify([e.name, e.min_build, e.max_build, e.min_os, e.max_os]);
 var killSwitchesShape = {
   /** @deprecated retired (plan D-17) — kept only for pre-round-3 iOS decoders; see above. */
   push_alerts: external_exports.boolean().optional(),
@@ -20165,6 +20307,10 @@ var killSwitchesShape = {
   news_disabled: external_exports.boolean().optional(),
   /** D-25 per-feed kill switch: `true` hides the Videos feed in the app. Optional; absent = `false` (as news_disabled). */
   videos_disabled: external_exports.boolean().optional(),
+  /** Per-feed kill switch: `true` hides the Podcasts feed in the app. Optional; absent = `false` (as news_disabled). */
+  podcasts_disabled: external_exports.boolean().optional(),
+  /** Feature switches by build and OS range. Optional; absent = everything on. Builds up to 1012 ignore the key. */
+  off: external_exports.array(offEntrySchema).max(32).refine((entries) => new Set(entries.map(offEntryKey)).size === entries.length, { message: "duplicate entry" }).optional(),
   community_write_mode: external_exports.enum(COMMUNITY_WRITE_MODES),
   usgs_submit: external_exports.boolean(),
   /** Kill switch for the USGS "Did You Feel It?" contribution: `true` switches it off in the app (no form, no consent
@@ -20199,7 +20345,8 @@ var originsShape = {
   directOrigins: external_exports.strictObject({
     enabled: external_exports.boolean(),
     jitterFraction: external_exports.number().min(0).max(1),
-    minIntervalSeconds: external_exports.int().min(1),
+    // At most a day: a larger value would stop the direct providers as `enabled: false` does, without saying so.
+    minIntervalSeconds: external_exports.int().min(1).max(86400),
     providers: external_exports.record(external_exports.string(), directProvider)
   })
 };
@@ -20231,6 +20378,27 @@ var bundleSchema = external_exports.strictObject({
     features: featuresSchema,
     "kill-switches": killSwitchesSchema
   })
+});
+
+// packages/domain/src/config/safety-keys.ts
+var safetyKeysSchema = external_exports.strictObject({
+  schema: external_exports.literal(1),
+  builds: external_exports.array(
+    external_exports.strictObject({
+      build: external_exports.int().min(1),
+      /** The line a screen of the scope shows in place of a withdrawn sentence. */
+      neutral: external_exports.record(external_exports.enum(SAFETY_SCOPES), external_exports.string().min(1)),
+      keys: external_exports.array(
+        external_exports.strictObject({
+          scope: external_exports.enum(SAFETY_SCOPES),
+          card: external_exports.string().min(1),
+          key: external_exports.string().min(1),
+          /** A sentence the app refuses to withdraw; a fault in one is fixed by a build. */
+          protected: external_exports.boolean()
+        })
+      ).min(1)
+    })
+  ).min(1).max(20).refine((builds) => new Set(builds.map((b) => b.build)).size === builds.length, { message: "duplicate build" })
 });
 
 // packages/domain/src/config/index.ts
@@ -20343,13 +20511,77 @@ var tierSchema = external_exports.strictObject({
 var alertPolicySchema = buildPolicySchema(true);
 var alertPolicyReadSchema = buildPolicySchema(false);
 
+// packages/alerts-core/src/decide.ts
+var CRITICAL_MIN_MAG = 6;
+var CRITICAL_MAX_KM = 300;
+var CRITICAL_MAX_AGE_SEC = 30 * 60;
+
+// packages/config-tool/src/index.ts
+init_src();
+
+// packages/config-tool/src/safety-lint.ts
+var entriesOf = (build, w) => build.keys.filter((k) => k.scope === w.scope && k.key === w.key);
+function lintSafetyText(docs, safetyKeys) {
+  const errors = [];
+  const warnings = [];
+  const withdrawn = docs["ios-config"].safety_text?.withdrawn ?? [];
+  if (withdrawn.length === 0) return { errors, warnings };
+  if (safetyKeys === void 0 || safetyKeys instanceof Error) {
+    return { errors: [`safety_text: withdrawing a sentence needs the safety keys (tools/safety-keys.json), which could not be read${safetyKeys ? ` (${safetyKeys.message})` : ""}`], warnings };
+  }
+  const parsed = safetyKeysSchema.safeParse(safetyKeys);
+  if (!parsed.success) return { errors: parsed.error.issues.map((i) => `safety-keys: ${i.path.join(".")} ${i.message}`), warnings };
+  const floor = docs["kill-switches"].min_supported_build.ios;
+  for (const w of withdrawn) {
+    const name = `safety_text.withdrawn ${w.id}`;
+    const holders = parsed.data.builds.filter((b) => entriesOf(b, w).length > 0);
+    if (holders.length === 0) {
+      errors.push(`${name}: unknown key, no listed build has this ${w.scope} sentence: ${JSON.stringify(w.key)}`);
+      continue;
+    }
+    const guards = holders.filter((b) => entriesOf(b, w).some((k) => k.protected));
+    if (guards.length > 0) errors.push(`${name}: the sentence is protected (build ${guards.map((b) => b.build).join(", ")}); a protected sentence is fixed by a build: ${JSON.stringify(w.key)}`);
+    if (holders.every((b) => b.build < floor)) warnings.push(`${name}: no supported build (min_supported_build.ios ${floor}) shows this sentence; remove the entry`);
+    if (w.retire_when_build !== void 0 && floor >= w.retire_when_build) warnings.push(`${name}: can be removed, min_supported_build.ios ${floor} has reached retire_when_build ${w.retire_when_build}`);
+  }
+  return { errors, warnings };
+}
+function withdrawalCards(docs, safetyKeys) {
+  const withdrawn = iosConfigSchema.parse(docs["ios-config"]).safety_text?.withdrawn ?? [];
+  if (withdrawn.length === 0) return [];
+  const keys = safetyKeysSchema.parse(safetyKeys);
+  const floor = killSwitchesSchema.parse(docs["kill-switches"]).min_supported_build.ios;
+  const out = [];
+  for (const w of withdrawn) {
+    for (const build of keys.builds.filter((b) => b.build >= floor)) {
+      for (const card of new Set(entriesOf(build, w).map((k) => k.card))) {
+        out.push(`${w.id} (${w.ref}), build ${build.build}, ${w.scope} / ${card}:`);
+        for (const k of build.keys.filter((k2) => k2.scope === w.scope && k2.card === card)) {
+          const gone = withdrawn.some((other) => other.scope === k.scope && other.key === k.key);
+          out.push(...gone ? [`  - ${k.key}`, `  + ${build.neutral[w.scope]}`] : [`    ${k.key}`]);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // packages/config-tool/src/index.ts
 var SCHEMA_URL = "https://config.theshelter.app/schemas/bundle.v1.json";
 var RETIRED_KILL_SWITCHES = {
   push_alerts: "the signed alerts policy killSwitches.fanout (docs/alerts-policy.json)",
   live_activities: "the signed alerts policy killSwitches.liveActivities (docs/alerts-policy.json)"
 };
-function validate2(docs) {
+var SEALED_BUNDLE_MAX_BYTES = 65536;
+var ED25519_SIG_BASE64_LENGTH = 88;
+var WORST_HEADER = { env: "staging", version: 9999999, generatedAt: (/* @__PURE__ */ new Date(0)).toISOString(), maxAgeSeconds: 2592e3, gitSha: "0".repeat(40) };
+var WORST_KID_LENGTH = 16;
+function sealedBundleBytes(docs) {
+  const overhead = JSON.stringify({ payload: "", sig: "", kid: "k".repeat(WORST_KID_LENGTH) }).length;
+  return 4 * Math.ceil(jcsBytes(buildBundle(docs, WORST_HEADER)).length / 3) + ED25519_SIG_BASE64_LENGTH + overhead;
+}
+var sizeError = (bytes) => `the sealed bundle is ${bytes} bytes, the limit is ${SEALED_BUNDLE_MAX_BYTES}`;
+function validate2(docs, opts = {}) {
   const errors = [];
   const warnings = [];
   const ks = docs["kill-switches"];
@@ -20365,17 +20597,23 @@ function validate2(docs) {
   if (errors.length > 0) return { errors, warnings };
   const probe = buildBundle(docs, { env: "dev", version: 1, generatedAt: (/* @__PURE__ */ new Date(0)).toISOString(), maxAgeSeconds: 604800, gitSha: "0".repeat(40) });
   try {
-    errors.push(...crossDocErrors(parseBundle(probe)));
+    const bundle = parseBundle(probe);
+    errors.push(...crossDocErrors(bundle));
+    const safety = lintSafetyText(bundle.docs, opts.safetyKeys);
+    errors.push(...safety.errors);
+    warnings.push(...safety.warnings);
   } catch (e) {
     errors.push(`bundle: ${e.message}`);
   }
+  const bytes = sealedBundleBytes(docs);
+  if (bytes > SEALED_BUNDLE_MAX_BYTES) errors.push(`bundle: ${sizeError(bytes)}`);
   return { errors, warnings };
 }
 function buildBundle(docs, h) {
   return { doc: "bundle", env: h.env, version: h.version, generatedAt: h.generatedAt, maxAgeSeconds: h.maxAgeSeconds, gitSha: h.gitSha, schema: SCHEMA_URL, docs };
 }
 async function sealBundle(input2) {
-  const { errors } = validate2(input2.docs);
+  const { errors } = validate2(input2.docs, { safetyKeys: input2.safetyKeys });
   if (errors.length > 0) throw new Error(`config invalid:
 ${errors.join("\n")}`);
   if (input2.published) {
@@ -20385,6 +20623,9 @@ ${errors.join("\n")}`);
   const bundlePayload = buildBundle(input2.docs, input2.header);
   bundleSchema.parse(bundlePayload);
   const bundle = await seal(input2.signer, bundlePayload);
+  const bytes = Buffer.byteLength(JSON.stringify(bundle));
+  if (bytes > SEALED_BUNDLE_MAX_BYTES) throw new Error(`config invalid:
+${sizeError(bytes)}`);
   const perDoc = {};
   for (const name of DOC_NAMES) {
     const payload = { doc: name, env: input2.header.env, version: input2.header.version, generatedAt: input2.header.generatedAt, maxAgeSeconds: input2.header.maxAgeSeconds, gitSha: input2.header.gitSha, ...input2.docs[name] };
@@ -20414,14 +20655,36 @@ function policySemanticErrors(p) {
   if (!/^[A-Za-z0-9]{6,}$/.test(p.apns.activeKid)) e.push(`apns.activeKid "${p.apns.activeKid}" is not a valid APNs key id`);
   return e;
 }
-function validatePolicy(policy) {
+var TIER0_OVERRIDE_FILE = "alerts-policy.tier0-override.json";
+function tier0OverrideError(override, tier0) {
+  if (override instanceof Error) return `${TIER0_OVERRIDE_FILE} could not be read (${override.message})`;
+  if (!override || typeof override !== "object") return `${TIER0_OVERRIDE_FILE} is not a JSON object`;
+  const { minMag, maxKm, reason, ...rest } = override;
+  if (Object.keys(rest).length > 0) return `${TIER0_OVERRIDE_FILE} has unknown key(s) ${Object.keys(rest).join(", ")}`;
+  if (typeof reason !== "string" || reason.length < 1 || reason.length > 200) return `${TIER0_OVERRIDE_FILE} needs a reason of 1 to 200 characters`;
+  if (minMag !== tier0.minMag || maxKm !== tier0.maxKm) return `${TIER0_OVERRIDE_FILE} allows magnitude ${JSON.stringify(minMag)} and ${JSON.stringify(maxKm)} km, the policy's tier 0 is magnitude ${tier0.minMag} and ${tier0.maxKm} km`;
+  return null;
+}
+function tier0Errors(policy, override) {
+  const tier0s = policy.tiers.filter((t) => t.id === 0);
+  if (tier0s.length !== 1) return [`exactly one tier must have id 0 (found ${tier0s.length})`];
+  const { minMag, maxKm } = tier0s[0];
+  if (minMag === CRITICAL_MIN_MAG && maxKm === CRITICAL_MAX_KM) {
+    return override === void 0 ? [] : [`${TIER0_OVERRIDE_FILE} exists while tier 0 has its default numbers; remove it (it would approve a later change unseen)`];
+  }
+  const consent = `the consent text compiled into the app states magnitude ${CRITICAL_MIN_MAG.toFixed(1)} and ${CRITICAL_MAX_KM} km (iOS AlertsFeature/Sources/AlertsFeature.swift)`;
+  if (override === void 0) return [`tier 0 is magnitude ${minMag} and ${maxKm} km, but ${consent}; a deliberate change needs ${TIER0_OVERRIDE_FILE}`];
+  const error62 = tier0OverrideError(override, { minMag, maxKm });
+  return error62 ? [`${error62}; ${consent}`] : [];
+}
+function validatePolicy(policy, opts = {}) {
   const parsed = alertPolicySchema.safeParse(policy);
   if (!parsed.success) return { errors: parsed.error.issues.map((i) => `alerts-policy: ${i.path.join(".")} ${i.message}`), value: null };
-  const errors = policySemanticErrors(parsed.data).map((m) => `alerts-policy: ${m}`);
+  const errors = [...policySemanticErrors(parsed.data), ...tier0Errors(parsed.data, opts.tier0Override)].map((m) => `alerts-policy: ${m}`);
   return { errors, value: errors.length ? null : parsed.data };
 }
 async function sealPolicy(input2) {
-  const { errors, value } = validatePolicy(input2.policy);
+  const { errors, value } = validatePolicy(input2.policy, { tier0Override: input2.tier0Override });
   if (errors.length > 0 || !value) throw new Error(`alerts-policy invalid:
 ${errors.join("\n")}`);
   if (input2.published) {
@@ -20672,6 +20935,9 @@ function parsePublishArgs(args) {
   return { dir, env, targets, dryRun: args.includes("--dry-run"), wrangler };
 }
 
+// packages/config-tool/src/emergency-gate.ts
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+
 // packages/config-tool/src/learn-gate.ts
 init_src();
 import { createHash } from "node:crypto";
@@ -20685,19 +20951,20 @@ var LEARN_FETCH_RETRY_DELAYS_MS = [1e3, 3e3, 9e3];
 var ATTEMPT_TIMEOUT_MS = 2e4;
 var MAX_BODY_BYTES = 4e6;
 var sha256Hex = (bytes) => createHash("sha256").update(bytes).digest("hex");
-var text = (v) => typeof v === "string" ? v : JSON.stringify(v) ?? "undefined";
-var cell = (v) => text(v).replace(/[|\r\n`]/g, " ").slice(0, 80);
+var text2 = (v) => typeof v === "string" ? v : JSON.stringify(v) ?? "undefined";
+var cell = (v) => text2(v).replace(/[|\r\n`]/g, " ").slice(0, 80);
 function readPackFacts(bytes) {
   const raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("the pack is not a JSON object");
   const o = raw;
   const courses = Array.isArray(o.courses) ? o.courses.map((c) => {
     const r = c && typeof c === "object" ? c : {};
-    return { id: text(r.id), stage: text(r.stage), contentHash: text(r.contentHash) };
+    return { id: text2(r.id), stage: text2(r.stage), contentHash: text2(r.contentHash) };
   }) : null;
   return { schema: o.schema, version: o.version, env: o.env, courses, raw };
 }
-async function fetchPack(url2, input2, attempts) {
+async function fetchPack(url2, input2) {
+  const attempts = 1 + LEARN_FETCH_RETRY_DELAYS_MS.length;
   const sleep = input2.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   let last = "";
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -20706,7 +20973,7 @@ async function fetchPack(url2, input2, attempts) {
       const res = await input2.fetch(url2, { signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS), headers: { accept: "application/json" } });
       if (res.status === 200) {
         const buf = await res.arrayBuffer();
-        if (buf.byteLength > MAX_BODY_BYTES) return { kind: "definite", error: `GET ${url2}: the body is ${buf.byteLength} bytes, above any allowed pack` };
+        if (buf.byteLength > MAX_BODY_BYTES) return { kind: "definite", error: `GET ${url2}: the body is ${buf.byteLength} bytes, above any allowed document` };
         return { kind: "ok", bytes: new Uint8Array(buf) };
       }
       last = `GET ${url2} answered HTTP ${res.status}`;
@@ -20718,13 +20985,13 @@ async function fetchPack(url2, input2, attempts) {
   }
   return { kind: "transient", error: `${last}, after ${attempts} attempts` };
 }
-async function publishedLearn(input2) {
+async function publishedIosConfig(input2) {
   if (input2.published instanceof Error) throw input2.published;
   const envelope = JSON.parse(input2.published);
   const verifier = input2.verifier ?? await verifierFor("config", EMBEDDED_KEYRING[input2.env].config ?? []);
   const payload = decodeJsonPayload(await openBytes(verifier, envelope));
-  if (!payload || payload.doc !== "ios-config" || payload.env !== input2.env) throw new Error(`the mirror is ${text(payload?.doc)}/${text(payload?.env)}, expected ios-config/${input2.env}`);
-  return payload.learn;
+  if (!payload || payload.doc !== "ios-config" || payload.env !== input2.env) throw new Error(`the mirror is ${text2(payload?.doc)}/${text2(payload?.env)}, expected ios-config/${input2.env}`);
+  return payload;
 }
 function packErrors(entry, url2, bytes, env) {
   const errors = [];
@@ -20738,10 +21005,10 @@ function packErrors(entry, url2, bytes, env) {
     errors.push(`${url2}: the body is not a readable pack (${e.message})`);
     return { errors, facts: null };
   }
-  if (facts.schema !== entry.schema) errors.push(`${url2}: the pack's schema is ${text(facts.schema)}, the pointer says ${entry.schema}`);
-  if (facts.version !== entry.version) errors.push(`${url2}: the pack's version is ${text(facts.version)}, the pointer says ${entry.version}`);
+  if (facts.schema !== entry.schema) errors.push(`${url2}: the pack's schema is ${text2(facts.schema)}, the pointer says ${entry.schema}`);
+  if (facts.version !== entry.version) errors.push(`${url2}: the pack's version is ${text2(facts.version)}, the pointer says ${entry.version}`);
   if (env === "prod") {
-    if (facts.env !== "prod") errors.push(`${url2}: the pack's env is ${text(facts.env)}; prod may only point at an env "prod" pack`);
+    if (facts.env !== "prod") errors.push(`${url2}: the pack's env is ${text2(facts.env)}; prod may only point at an env "prod" pack`);
     if (facts.courses === null) errors.push(`${url2}: the pack has no courses array`);
     for (const c of facts.courses ?? []) if (c.stage !== "released") errors.push(`${url2}: course ${c.id} is at stage ${c.stage}; prod may only point at released courses`);
   }
@@ -20763,6 +21030,7 @@ function flatten(value, path, out) {
 }
 var DIFF_LINE_CAP = 400;
 var DIFF_VALUE_CAP = 300;
+var capLines = (lines) => lines.length > DIFF_LINE_CAP ? [...lines.slice(0, DIFF_LINE_CAP), `\u2026 ${lines.length - DIFF_LINE_CAP} more line(s)`] : lines;
 function packTextDiff(oldPack, newPack) {
   const a = /* @__PURE__ */ new Map();
   const b = /* @__PURE__ */ new Map();
@@ -20777,8 +21045,7 @@ function packTextDiff(oldPack, newPack) {
     if (before !== void 0) lines.push(`- ${key} = ${clip(before)}`);
     if (after !== void 0) lines.push(`+ ${key} = ${clip(after)}`);
   }
-  if (lines.length > DIFF_LINE_CAP) return [...lines.slice(0, DIFF_LINE_CAP), `\u2026 ${lines.length - DIFF_LINE_CAP} more line(s)`];
-  return lines;
+  return capLines(lines);
 }
 async function summarize(input2, learn, previous, fetched) {
   const out = [];
@@ -20799,7 +21066,7 @@ async function summarize(input2, learn, previous, fetched) {
     } else if (prevEntry) {
       prevNote = `could not be read`;
       for (const url2 of prevEntry.urls) {
-        const res = await fetchPack(url2, input2, 1 + LEARN_FETCH_RETRY_DELAYS_MS.length).catch(() => null);
+        const res = await fetchPack(url2, input2).catch(() => null);
         if (res?.kind !== "ok") continue;
         try {
           prev = readPackFacts(res.bytes);
@@ -20853,7 +21120,7 @@ No \`learn\` in docs/ios-config.json: remote Learn content is off for ${input2.e
   let unchanged = false;
   let mirrorNote;
   try {
-    previous = await publishedLearn(input2);
+    previous = (await publishedIosConfig(input2)).learn;
     unchanged = isDeepStrictEqual(learnRaw, previous);
     mirrorNote = previous === void 0 ? "the published config has no `learn`" : "the published config has a different `learn`";
   } catch (e) {
@@ -20871,7 +21138,7 @@ No \`learn\` in docs/ios-config.json: remote Learn content is off for ${input2.e
   const fetched = /* @__PURE__ */ new Map();
   for (const [i, entry] of learn.packs.entries()) {
     for (const url2 of entry.urls) {
-      const res = await fetchPack(url2, input2, 1 + LEARN_FETCH_RETRY_DELAYS_MS.length);
+      const res = await fetchPack(url2, input2);
       if (res.kind === "transient") {
         transient = true;
         errors.push(res.error);
@@ -20899,6 +21166,141 @@ No \`learn\` in docs/ios-config.json: remote Learn content is off for ${input2.e
   return { ok: true, outcome: "checked", errors: [], summary: [head, "", `\`learn\` changed (${mirrorNote}); every pack URL matches its pointer entry.`, ...details].join("\n") };
 }
 
+// packages/config-tool/src/emergency-gate.ts
+var oneLine = (e) => e.message.replace(/\s+/g, " ").slice(0, 500);
+function pinErrors(pointer, url2, bytes) {
+  const errors = [];
+  if (bytes.byteLength !== pointer.size_bytes) errors.push(`${url2}: the body is ${bytes.byteLength} bytes, the pointer says size_bytes ${pointer.size_bytes}`);
+  const sha = sha256Hex(bytes);
+  if (sha !== pointer.sha256) errors.push(`${url2}: the body's sha256 is ${sha}, the pointer says ${pointer.sha256}`);
+  return errors;
+}
+function documentErrors(pointer, url2, bytes, now) {
+  const errors = pinErrors(pointer, url2, bytes);
+  let doc;
+  try {
+    doc = parseEmergencyBytes(bytes);
+  } catch (e) {
+    return { errors: [...errors, `${url2}: not a valid emergency document (${oneLine(e)})`], doc: null };
+  }
+  if (doc.generatedAt !== pointer.generated_at) errors.push(`${url2}: the document's generatedAt is ${doc.generatedAt}, the pointer says generated_at ${pointer.generated_at}`);
+  if (Date.parse(doc.generatedAt) > now + EMERGENCY_MAX_FUTURE_MS) errors.push(`${url2}: the document's generatedAt ${doc.generatedAt} is more than ${EMERGENCY_MAX_FUTURE_MS / 6e4} minutes ahead of now`);
+  return { errors, doc };
+}
+async function previousDocument(pointer, input2) {
+  const url2 = pointer.urls[0];
+  const res = await fetchPack(url2, input2);
+  if (res.kind !== "ok") throw new Error(res.error);
+  const errors = pinErrors(pointer, url2, res.bytes);
+  if (errors.length) throw new Error(errors.join("; "));
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(res.bytes));
+}
+function changedNumbers(previous, next) {
+  const numbers = (doc, iso2) => doc.countries.find((c) => c.iso2 === iso2)?.entries.map((e) => `${e.category} ${e.dial} ${e.display}`) ?? [];
+  const rows = [];
+  for (const iso2 of [...new Set([...previous.countries, ...next.countries].map((c) => c.iso2))].sort()) {
+    const before = numbers(previous, iso2);
+    const after = numbers(next, iso2);
+    const removed = before.filter((n) => !after.includes(n));
+    const added = after.filter((n) => !before.includes(n));
+    if (removed.length + added.length > 0) rows.push(`| ${cell(iso2)} | ${removed.map(cell).join("<br>") || "\u2014"} | ${added.map(cell).join("<br>") || "\u2014"} |`);
+  }
+  return rows;
+}
+function summarize2(doc, previous) {
+  const entries = doc.countries.reduce((n, c) => n + c.entries.length, 0);
+  const out = ["", `The document: generatedAt ${doc.generatedAt}, ${doc.countries.length} countries, ${entries} numbers.`];
+  if (!previous) return out;
+  const rows = changedNumbers(previous, doc);
+  if (rows.length === 0) return [...out, "", "No number changed from the previously pinned document."];
+  return [...out, "", `Changed numbers (${rows.length} country row(s)):`, "", "| iso2 | removed | added |", "|---|---|---|", ...capLines(rows)];
+}
+async function runEmergencyGate(input2) {
+  const head = `### emergency clause (${input2.env})`;
+  const fail = (errors2, extra = []) => ({
+    ok: false,
+    outcome: "failed",
+    errors: errors2,
+    summary: [head, "", "**Failed.** Removing `emergency` from docs/ios-config.json always passes this gate.", "", ...errors2.map((e) => `- ${e}`), ...extra].join("\n")
+  });
+  const doc = input2.iosConfig;
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return fail(["docs/ios-config.json is not a JSON object"]);
+  if (!Object.hasOwn(doc, "emergency")) {
+    return { ok: true, outcome: "absent", errors: [], summary: `${head}
+
+No \`emergency\` in docs/ios-config.json: phones keep their last verified copy; nothing to check.` };
+  }
+  const raw = doc.emergency;
+  const parsed = emergencyPointerSchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error.issues.map((i) => `ios-config.emergency.${i.path.join(".")}: ${i.message}`));
+  const pointer = parsed.data;
+  const host = LEARN_DATA_HOST[input2.env];
+  const hostErrors = pointer.urls.filter((url2) => new URL(url2).hostname !== host).map((url2) => `${url2}: ${input2.env} may only point at its own data host ${host}`);
+  if (hostErrors.length) return fail(hostErrors);
+  let published;
+  let note;
+  try {
+    published = (await publishedIosConfig(input2)).emergency;
+    note = published === void 0 ? "the published config has no `emergency`" : "the published config has a different `emergency`";
+  } catch (e) {
+    note = `the published mirror could not be read (${e.message}), so the pointer counts as changed`;
+    input2.log?.(`learn-gate: emergency: ${note}`);
+  }
+  if (isDeepStrictEqual2(raw, published)) {
+    return { ok: true, outcome: "unchanged", errors: [], summary: `${head}
+
+\`emergency\` is unchanged from the published ${input2.env} config; nothing fetched.` };
+  }
+  let replaced = null;
+  if (published !== void 0) {
+    const previous2 = emergencyPointerSchema.safeParse(published);
+    if (!previous2.success) return fail(["the published `emergency` does not match the schema, so the new document cannot be compared with it; remove `emergency` in one push, then add the new pointer"]);
+    if (previous2.data.sha256 !== pointer.sha256) replaced = previous2.data;
+  }
+  if (replaced && !(Date.parse(pointer.generated_at) > Date.parse(replaced.generated_at))) {
+    return fail([`generated_at ${pointer.generated_at} is not later than the published ${replaced.generated_at}: re-stamp the document and publish it again (phones prefer the newer document)`]);
+  }
+  input2.log?.(`learn-gate: emergency changed (${note}); checking ${pointer.urls.length} URL(s) on ${host}`);
+  const now = (input2.now ?? Date.now)();
+  const errors = [];
+  let transient = false;
+  let next = null;
+  for (const url2 of pointer.urls) {
+    const res = await fetchPack(url2, input2);
+    if (res.kind !== "ok") {
+      transient ||= res.kind === "transient";
+      errors.push(res.error);
+      continue;
+    }
+    const checked = documentErrors(pointer, url2, res.bytes, now);
+    errors.push(...checked.errors);
+    if (checked.errors.length === 0) next = checked.doc;
+  }
+  let previous = null;
+  if (replaced && next) {
+    const known = new Set(next.countries.map((c) => c.iso2));
+    try {
+      const pinned = await previousDocument(replaced, input2);
+      const missing = pinned.countries.map((c) => c.iso2).filter((iso2) => !known.has(iso2));
+      if (missing.length) errors.push(`the new document has no ${missing.join(", ")}, which the published document has; to remove a country, remove \`emergency\` in one push, then add the new pointer`);
+      previous = pinned;
+    } catch (e) {
+      errors.push(`the published document could not be read, so its countries cannot be checked (${oneLine(e)})`);
+    }
+  }
+  let details = [];
+  try {
+    if (next) details = summarize2(next, previous);
+  } catch (e) {
+    details = ["", `The summary could not be built (${e.message}).`];
+  }
+  if (errors.length) {
+    if (transient) errors.push("The data host could not be reached reliably; re-run the job, or remove `emergency` (removing it always passes).");
+    return fail(errors, details);
+  }
+  return { ok: true, outcome: "checked", errors: [], summary: [head, "", `\`emergency\` changed (${note}); every URL serves the pinned document.`, ...details].join("\n") };
+}
+
 // packages/config-tool/src/cli.ts
 var annotate = (level2, message) => process.env.GITHUB_ACTIONS === "true" ? `::${level2}::${message}` : `${level2.toUpperCase()}: ${message}`;
 var spawnRunner = (argv) => new Promise((resolve) => {
@@ -20916,18 +21318,41 @@ ${e.message}` }));
   child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
 });
 var readDocs = (dir) => Object.fromEntries(DOC_NAMES.map((n) => [n, JSON.parse(readFileSync2(join2(dir, `${n}.json`), "utf8"))]));
+function readJsonOrError(path) {
+  try {
+    return JSON.parse(readFileSync2(path, "utf8"));
+  } catch (e) {
+    return e;
+  }
+}
+var readSafetyKeys = (dir, override) => readJsonOrError(override ?? join2(dir, "..", "tools", "safety-keys.json"));
+function readTier0Override(policyPath) {
+  const path = join2(dirname(policyPath), TIER0_OVERRIDE_FILE);
+  return existsSync(path) ? readJsonOrError(path) : void 0;
+}
+var GATE_CLAUSES = [
+  { field: "learn", run: runLearnGate, changed: "learn changed, every pack verified" },
+  { field: "emergency", run: runEmergencyGate, changed: "emergency changed, the document verified at every URL" }
+];
 async function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === "validate") {
+    const opt = (k) => {
+      const i = args.indexOf(`--${k}`);
+      return i >= 0 ? args[i + 1] : void 0;
+    };
     const dir = args[0] ?? "docs";
-    const { errors, warnings } = validate2(readDocs(dir));
+    const docs = readDocs(dir);
+    const safetyKeys = readSafetyKeys(dir, opt("safety-keys"));
+    const { errors, warnings } = validate2(docs, { safetyKeys });
     for (const w of warnings) console.error(annotate("warning", w));
     const policyPath = join2(dir, "alerts-policy.json");
-    if (existsSync(policyPath)) errors.push(...validatePolicy(JSON.parse(readFileSync2(policyPath, "utf8"))).errors);
+    if (existsSync(policyPath)) errors.push(...validatePolicy(JSON.parse(readFileSync2(policyPath, "utf8")), { tier0Override: readTier0Override(policyPath) }).errors);
     if (errors.length) {
       console.error(errors.join("\n"));
       process.exit(1);
     }
+    for (const line of withdrawalCards(docs, safetyKeys)) console.log(line);
     console.log("config valid");
   } else if (cmd === "seal") {
     const opt = (k) => {
@@ -20941,7 +21366,8 @@ async function main() {
     }
     const header = { env: opt("env"), version: Number(opt("version")), generatedAt: (/* @__PURE__ */ new Date()).toISOString(), maxAgeSeconds: opt("max-age") ? Number(opt("max-age")) : 2592e3, gitSha: opt("git-sha") ?? "0".repeat(40) };
     const signer = await Ed25519Signer.fromPkcs8(opt("kid") ?? "cfg-2026a", "config", decodePkcs8(key));
-    const res = await sealBundle({ docs: readDocs(args[0] ?? "docs"), header, signer });
+    const dir = args[0] ?? "docs";
+    const res = await sealBundle({ docs: readDocs(dir), header, signer, safetyKeys: readSafetyKeys(dir, opt("safety-keys")) });
     const out = opt("out") ?? "published/v1";
     mkdirSync(out, { recursive: true });
     writeFileSync(join2(out, "bundle.json"), JSON.stringify(res.bundle));
@@ -20972,7 +21398,7 @@ async function main() {
       process.exit(1);
     }
     const signer = await Ed25519Signer.fromPkcs8(opt("kid") ?? "cfg-2026a", "config", decodePkcs8(key));
-    const { envelope, version: version2 } = await sealPolicy({ policy: JSON.parse(readFileSync2(policyFile, "utf8")), header, signer });
+    const { envelope, version: version2 } = await sealPolicy({ policy: JSON.parse(readFileSync2(policyFile, "utf8")), tier0Override: readTier0Override(policyFile), header, signer });
     const out = opt("out") ?? "published/v1";
     mkdirSync(join2(out, "alerts"), { recursive: true });
     writeFileSync(join2(out, "alerts", "policy.json"), JSON.stringify(envelope));
@@ -21035,21 +21461,28 @@ async function main() {
     } catch (e) {
       published = e;
     }
-    const result = await runLearnGate({ env, iosConfig, published, fetch: (url2, init) => fetch(url2, init), log: (line) => console.log(line) });
+    const results = [];
+    for (const clause of GATE_CLAUSES) {
+      results.push({ clause, result: await clause.run({ env, iosConfig, published, fetch: (url2, init) => fetch(url2, init), log: (line) => console.log(line) }) });
+    }
     if (summaryPath) {
       try {
-        appendFileSync(summaryPath, `${result.summary}
+        appendFileSync(summaryPath, `${results.map(({ result }) => result.summary).join("\n\n")}
 `);
       } catch (e) {
         console.log(annotate("warning", `learn-gate: the summary could not be written (${e.message})`));
       }
     }
-    if (!result.ok) {
+    for (const { clause, result } of results) {
       for (const e of result.errors) console.error(process.env.GITHUB_ACTIONS === "true" ? `::error::${e}` : `ERROR: ${e}`);
-      console.error("learn-gate: failed. Removing `learn` from docs/ios-config.json always passes this gate.");
+      const { field } = clause;
+      if (result.ok) console.log(`learn-gate ${env}: ${result.outcome === "absent" ? `no ${field} pointer, nothing to check` : result.outcome === "unchanged" ? `${field} unchanged from the published config, nothing fetched` : clause.changed}`);
+    }
+    const failed = results.filter(({ result }) => !result.ok).map(({ clause }) => `\`${clause.field}\``);
+    if (failed.length) {
+      console.error(`learn-gate: failed. Removing ${failed.join(" and ")} from docs/ios-config.json always passes this gate.`);
       process.exit(1);
     }
-    console.log(`learn-gate ${env}: ${result.outcome === "absent" ? "no learn pointer, nothing to check" : result.outcome === "unchanged" ? "learn unchanged from the published config, nothing fetched" : "learn changed, every pack verified"}`);
   } else {
     console.error("usage: config-tool <validate|seal|seal-policy|verify|keygen|publish|learn-gate> \u2026");
     process.exit(2);
