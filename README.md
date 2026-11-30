@@ -218,7 +218,7 @@ node tools/config-tool.mjs keygen cfg-2027a   # prints { kid, privatePkcs8Pem, p
   `detail`, three URLs each. Builds from 651 on already follow it, and a usable signed pointer always wins over the compiled
   one. The 1.0.0 value equals the pointer compiled into builds 651 to 1012, so it changes nothing there; any other
   value is a live change on installed phones, and a pointer without `detail` would stop that part on all of them. Never
-  shorten it, and never copy it from a branch. Check before a commit:
+  shorten it, and never copy it from a branch. When a build ships a newer compiled pack, move `places_db` in the same release or raise `PlacesPointer.minimumVersion`, otherwise that build keeps the old names. Check before a commit:
 
   ```sh
   diff <(git -C ../region-tiles show bundle-places-1.0.0:places-db.json | jq -S .) <(jq -S .places_db docs/ios-config.json)
