@@ -380,7 +380,7 @@ Builds up to 1012 ignore it.
   person's name: this repository and the bundle are public. `added` is bookkeeping. `retire_when_build` (optional) is
   the first build whose compiled text carries the fix.
 - `validate` and `seal` check every entry against `tools/safety-keys.json`: the sentences each build that can withdraw
-  them holds, exported by the iOS repository. **The file is not here yet, so a withdrawal is refused until it is.** With it, a
+  them holds, exported by the iOS repository. Without the file a withdrawal is refused. With it, a
   key that no listed build holds is refused, and so is a protected sentence (a fault in one is fixed by a build). The quiz, the
   checklists, the disclaimers and the "call first" line cannot be withdrawn.
 - `validate` prints every card that holds the sentence, whole, with the neutral line in place. Read the whole card, and the

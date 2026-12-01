@@ -14,5 +14,8 @@
     "ios": 1,
     "watchos": 40
   },
-  "notice": null
+  "notice": null,
+  "off": [
+    { "name": "news_preview", "min_build": 1013 }
+  ]
 }

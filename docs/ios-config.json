@@ -285,5 +285,16 @@
         "sha256": "509edc35b94944c03b4e3c725daa731c50e93621fe40a8f4633cdc7121f58142"
       }
     ]
+  },
+  "safety_text": {
+    "withdrawn": [
+      {
+        "id": "w-staging-proof-1",
+        "scope": "safety_guide",
+        "key": "Texts get through more easily than calls.",
+        "ref": "SHLTR-166",
+        "added": "2026-12-01"
+      }
+    ]
   }
 }
