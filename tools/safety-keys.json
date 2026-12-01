@@ -1,0 +1,881 @@
+{
+  "schema": 1,
+  "builds": [
+    {
+      "build": 1058,
+      "neutral": {
+        "first_aid": "This line is being corrected. Follow the rest of this page, and the instructions of your emergency service if you can reach it.",
+        "safety_guide": "This line is being corrected. Follow the rest of this page and the instructions of local authorities.",
+        "tsunami": "This line is being corrected. After strong or long shaking near the coast, go to high ground or inland at once, and stay there until officials say it is safe.",
+        "emergency_sheet": "This text is being corrected. Near the coast, go to high ground or inland at once after strong or long shaking. Elsewhere, follow local authorities.",
+        "safety_stories": "This advice is being corrected. Open the Safety guide for what to do."
+      },
+      "keys": [
+        {
+          "scope": "first_aid",
+          "card": "bleeding.steps",
+          "key": "Firm, steady pressure stops most bleeding. Keep pressing and don’t keep checking the wound.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.steps",
+          "key": "Protect yourself. Use gloves, or a clean bag over your hand, if you have them.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.steps",
+          "key": "Press firmly on the wound with a clean cloth. Keep pressing without lifting it to look.",
+          "protected": true
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.steps",
+          "key": "If blood soaks through, add more cloth on top and press harder. If heavy bleeding from an arm or leg still won’t stop, use a tourniquet if you have one and know how.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.steps",
+          "key": "Heavy bleeding: help the person lie down and call your local emergency number, or ask someone to, while you keep pressing.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.steps",
+          "key": "When it slows, bandage firmly, but not so tight that it cuts off blood flow.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.call_if",
+          "key": "Heavy bleeding, or blood that spurts",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.call_if",
+          "key": "The wound is deep, or on the head, chest or belly, or bleeding won’t stop after 10 minutes of pressure",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "bleeding.call_if",
+          "key": "The person is pale, faint or confused",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "If someone is not responding, check their breathing quickly and keep their airway open.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "Make sure the area is safe. Tap their shoulders and speak loudly.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "No response: shout for help and call your local emergency number, or ask someone to.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "Tilt the head back gently and lift the chin. Look, listen and feel for normal breathing for up to 10 seconds.",
+          "protected": true
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "Not breathing normally: start CPR.",
+          "protected": true
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "Normal breathing, no sign of injury: roll them onto their side, with the top knee bent, the cheek resting on the back of their upper hand and the head tilted back, so the airway stays clear.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "Normal breathing, but injured or you are not sure: leave them as you found them. Keep the airway open: lift the chin, tilting the head back only as far as needed, and hold the head still. Move them only if the place is unsafe or the airway is blocked.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.steps",
+          "key": "Stay with them, keep them warm and recheck their breathing until help arrives.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.call_if",
+          "key": "They don’t respond to voice or touch",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.call_if",
+          "key": "They are breathing but can’t be woken",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "unconsciousPerson.call_if",
+          "key": "They stop breathing at any point",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.steps",
+          "key": "When someone is not responding and not breathing normally, chest compressions keep blood moving until help arrives.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.steps",
+          "key": "Check the area is safe. Tap their shoulders and shout. No response and no normal breathing: call your local emergency number, or ask someone to, and to bring a defibrillator (AED).",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.steps",
+          "key": "Lay them on their back on a firm surface. Put the heel of one hand on the centre of the chest, with your other hand on top.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.steps",
+          "key": "Push straight down hard and fast, 5 to 6 cm deep (about a third of the chest’s depth for a child), 100 to 120 times a minute. Let the chest rise fully each time.",
+          "protected": true
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.steps",
+          "key": "If you are trained, give 2 rescue breaths after every 30 pushes, especially to a child or someone pulled from water. If not, just keep pushing. If an AED arrives, turn it on and follow its spoken instructions.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.steps",
+          "key": "Carry on until help takes over, they breathe normally, or you can’t go on. Swap with someone every 2 minutes if you can.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.call_if",
+          "key": "No response and no normal breathing",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.call_if",
+          "key": "Only gasping, which is not normal breathing",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "cpr.call_if",
+          "key": "Collapse with chest pain",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.steps",
+          "key": "A broken bone needs to stay still. Support it where it is and get help.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.steps",
+          "key": "Keep the person still and calm. Don’t try to straighten the limb. If you suspect a neck or back injury, don’t move them unless they are in danger.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.steps",
+          "key": "Control any bleeding by pressing around the wound, not on a protruding bone.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.steps",
+          "key": "Support the injury in the position you found it, using cushions, a rolled coat or a sling.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.steps",
+          "key": "Don’t give food or drink in case surgery is needed.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.steps",
+          "key": "Keep them warm and watch for pale, clammy skin or confusion.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.call_if",
+          "key": "A bone is sticking out, or the limb looks bent",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.call_if",
+          "key": "The injury is to the head, neck or back",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "fracture.call_if",
+          "key": "The limb is cold, numb or blue below the injury",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.steps",
+          "key": "Someone trapped for a long time can become very ill once freed, even if they look fine.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.steps",
+          "key": "Don’t move rubble if it is unsafe. Call your local emergency number first.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.steps",
+          "key": "Talk to the person and keep them calm and warm.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.steps",
+          "key": "If it is safe, free them as soon as you can, however long they have been trapped. Then keep them lying down and warm: they need a hospital, even if they seem fine.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.steps",
+          "key": "Control bleeding with firm pressure. Use a tourniquet only if pressure doesn’t stop severe limb bleeding and you know how.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.steps",
+          "key": "Tell rescuers how long the person was trapped.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.call_if",
+          "key": "Someone was crushed or trapped, even if they seem fine",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.call_if",
+          "key": "Dark urine, weakness or swelling after being freed",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "crushInjury.call_if",
+          "key": "There is heavy bleeding or loss of feeling",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.steps",
+          "key": "Cool a burn quickly and gently. Don’t put anything on it except water.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.steps",
+          "key": "Move away from the heat, flames or hot liquid. Electrical burn: stay well away from fallen power lines and don’t touch the person until the power is off. Remove tight items like rings and watches near the burn, unless they are stuck.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.steps",
+          "key": "Hold the burn under cool running water for at least 10 minutes, ideally 20. Chemical burn: don’t touch the chemical, take off contaminated clothing, brush off any powder, then rinse for at least 20 minutes, longer if it still stings.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.steps",
+          "key": "Cover loosely with cling film or a clean, non-fluffy cloth. Don’t use cling film on a chemical burn.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.steps",
+          "key": "Don’t use ice, butter or creams, and don’t burst blisters.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.steps",
+          "key": "Keep the person warm and watch for signs of shock.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.call_if",
+          "key": "The burn is larger than the person’s hand",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.call_if",
+          "key": "It is on the face, hands, groin or a joint",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "burn.call_if",
+          "key": "It is a chemical or electrical burn, or the person is a child or older adult",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.steps",
+          "key": "After a serious injury the body can shut down blood flow. Keep the person warm and lying down.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.steps",
+          "key": "Call your local emergency number. Treat any bleeding or injury you can see.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.steps",
+          "key": "Lay them on their back. Raise their legs only if they are not injured and it makes them feel better. If breathing is hard, let them sit up.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.steps",
+          "key": "Loosen tight clothing and cover them with a blanket or coat.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.steps",
+          "key": "Give nothing to eat or drink.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.steps",
+          "key": "Stay with them and watch their breathing until help arrives.",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.call_if",
+          "key": "Pale, cold, clammy skin",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.call_if",
+          "key": "Fast, weak pulse or fast breathing",
+          "protected": false
+        },
+        {
+          "scope": "first_aid",
+          "card": "shock.call_if",
+          "key": "Confusion, dizziness or fainting",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.intro",
+          "key": "A few small jobs now make the first seconds much safer. Start with the room where you sleep, then work through the checklists below.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.bedroom",
+          "key": "Keep anything heavy or breakable off the shelves above the bed.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.bedroom",
+          "key": "Move mirrors and glass away from the bed.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.bedroom",
+          "key": "Leave a torch and shoes within reach.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.living",
+          "key": "Fix tall shelves, TVs and fridges to the wall.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.living",
+          "key": "Keep heavy items on low shelves.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.living",
+          "key": "Learn where gas, water and power shut off.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.plan",
+          "key": "Practise get low, take cover, hold on.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.plan",
+          "key": "Pick a contact outside your city.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.plan",
+          "key": "Agree where to meet if you get split up.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.building",
+          "key": "Ask if it is reinforced.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.building",
+          "key": "Check that your insurance covers quakes.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "before.building",
+          "key": "Find the exits and stairs. Don’t count on the lift.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.intro",
+          "key": "Don’t run outside and don’t hunt for a doorway. Get low, protect your head and neck, and hold on until it stops.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.rule",
+          "key": "Drop to your hands and knees so the shaking can’t knock you over.",
+          "protected": true
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.rule",
+          "key": "Shield your head and neck. Crawl under a sturdy table if one is close.",
+          "protected": true
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.rule",
+          "key": "Hold on and stay put until it stops. Move with your shelter if it shifts.",
+          "protected": true
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.indoors",
+          "key": "Drop to your hands and knees right where you are.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.indoors",
+          "key": "Crawl under a sturdy table or desk, or sit by an inside wall and cover your head.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.indoors",
+          "key": "Stay put until it stops. Keep away from windows, mirrors and tall furniture.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.bed",
+          "key": "Stay in bed. Roll onto your stomach if you can.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.bed",
+          "key": "Pull a pillow over your head and neck and hold it there.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.bed",
+          "key": "Wait for the shaking to stop before you stand. Check the floor for glass first.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.mobility",
+          "key": "Lock the wheels or brakes right away. Seated in a wheelchair or on a walker, stay seated. Standing with a walker, carefully get as low as you can.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.mobility",
+          "key": "Lean forward and cover your head and neck with your arms or a bag.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.mobility",
+          "key": "Hold on and stay in place until the shaking stops.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.outdoors",
+          "key": "Walk away from buildings, trees, lampposts and power lines.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.outdoors",
+          "key": "Stop in the open and crouch low. Cover your head.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.outdoors",
+          "key": "Stay there until the shaking ends. Watch for falling glass afterwards.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.car",
+          "key": "Slow down and pull over, clear of bridges, trees and poles.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.car",
+          "key": "Set the handbrake and stay inside with your seatbelt on.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.car",
+          "key": "Wait for the shaking to end. Drive on slowly and avoid damaged roads.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.coast",
+          "key": "After strong or long shaking, leave at once. Don’t wait for a siren. Go on foot, or the quickest way you can if walking is hard.",
+          "protected": true
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.coast",
+          "key": "Follow evacuation signs if there are any; otherwise aim for at least 30 m (100 ft) above sea level or 3 km (2 miles) inland, farther on flat land, away from rivers.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "during.coast",
+          "key": "Stay up high until the authorities say it is safe.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.intro",
+          "key": "When it stops, check yourself first, then the people near you. Expect more movement and watch for hazards.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.aftershocks",
+          "key": "More shaking can follow, sometimes as strong.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.aftershocks",
+          "key": "Get low, take cover and hold on each time.",
+          "protected": true
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.aftershocks",
+          "key": "Stay away from damaged walls and windows.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.injuries",
+          "key": "Check yourself first, then the people near you.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.injuries",
+          "key": "For serious injuries call your local emergency number. Step-by-step help is in First aid.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.gas",
+          "key": "Smell gas or hear it hissing? Get everyone out at once. No flames, lighters or switches. Then shut off the main valve from outside, if it is safe.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.gas",
+          "key": "Look for cracks and leaning walls. If unsure, stay out.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.gas",
+          "key": "Leave calmly by the stairs, not the lift, and walk to your meeting point.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.messages",
+          "key": "Texts get through more easily than calls.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.messages",
+          "key": "Tell your contact you are safe.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.messages",
+          "key": "Keep lines free for emergencies.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.trapped",
+          "key": "Cover your mouth with a cloth against dust.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.trapped",
+          "key": "Tap on a pipe or wall so rescuers can hear you.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.trapped",
+          "key": "Use a whistle if you have one. Shout only as a last resort.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.water",
+          "key": "Move inland or uphill as soon as the shaking stops. Don’t wait for an alert.",
+          "protected": true
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.water",
+          "key": "Stay up high until the authorities say it is safe.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.flood",
+          "key": "Stay out of it. It can carry sewage, chemicals and debris.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.flood",
+          "key": "Don’t drive through flooded roads.",
+          "protected": false
+        },
+        {
+          "scope": "safety_guide",
+          "card": "after.flood",
+          "key": "Wash well if you touched it.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.intro",
+          "key": "A strong quake near the coast can send a tsunami within minutes. Don’t wait for a siren.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.signs",
+          "key": "Strong or long shaking when you are near the sea.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.signs",
+          "key": "The sea suddenly pulls back, or rises fast.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.signs",
+          "key": "A loud roar coming from the ocean.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.move",
+          "key": "Leave immediately, on foot if you can. If walking is hard, use the quickest way you can.",
+          "protected": true
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.move",
+          "key": "Follow tsunami evacuation signs or your local map if there are any. Otherwise aim for at least 30 m (100 ft) above sea level or 3 km (2 miles) inland, farther on flat land, and keep away from rivers that lead to the sea.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.move",
+          "key": "If you can’t get that far, go as high as you can: a high floor of a tall, strong concrete building is a last resort. Never go to the shore to watch.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.return",
+          "key": "Stay up high until the authorities say it is safe.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.return",
+          "key": "Waves can keep coming for hours, and the first may not be the biggest.",
+          "protected": false
+        },
+        {
+          "scope": "tsunami",
+          "card": "tsunami.return",
+          "key": "Watch for damaged roads, loose wires and floodwater.",
+          "protected": false
+        },
+        {
+          "scope": "emergency_sheet",
+          "card": "after_shaking.coast",
+          "key": "After a strong or long earthquake, go to high ground or inland at once, on foot. Follow tsunami evacuation signs or your local map if there are any; otherwise aim for at least 30 m (100 ft) above sea level or 3 km (2 miles) inland, farther on flat land, and away from rivers that lead to the sea. If you can’t get that far, go as high as you can; a high floor of a tall, strong concrete building is a last resort. On a beach or near the water, go after any earthquake. Do not wait for an alert, or for this app. Do not go back until officials say so: the first wave may not be the largest.",
+          "protected": false
+        },
+        {
+          "scope": "emergency_sheet",
+          "card": "after_shaking.damaged",
+          "key": "Go outside and move away from it. Do not go back in. If you smell gas, leave at once.",
+          "protected": true
+        },
+        {
+          "scope": "emergency_sheet",
+          "card": "after_shaking.undamaged",
+          "key": "Away from the coast, you can usually stay, even without power. If power is out for days, find another place. Leave if the area around it is unsafe. If you smell gas, leave at once. Expect aftershocks: Drop, Cover, and Hold On each time.",
+          "protected": false
+        },
+        {
+          "scope": "emergency_sheet",
+          "card": "after_shaking.leaving",
+          "key": "Near the coast, high ground comes first. Elsewhere, open ground, away from buildings, trees and power lines, comes first. A friend's home or a community shelter can come next.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "indoors.4",
+          "key": "Drop, Cover, and Hold On – Get under a sturdy table and hold on until the shaking stops.",
+          "protected": true
+        },
+        {
+          "scope": "safety_stories",
+          "card": "inBed.5",
+          "key": "Stay in bed – Lie face down and cover your head and neck with a pillow.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "outdoors.6",
+          "key": "Move to an open area if it is safe – Away from buildings, trees, and power lines, then drop and cover.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "driving.0",
+          "key": "Pull over and stop – Set the parking brake, clear of bridges, overpasses, trees, and power lines.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "driving.1",
+          "key": "Stay in your vehicle – It is a good place to wait until the shaking stops.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "driving.2",
+          "key": "A power line on the car – Don't get out until a trained person removes it.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "driving.3",
+          "key": "Wait for the shaking to stop – Then drive on carefully, around debris and cracked roads.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "afterShaking.7",
+          "key": "Expect aftershocks – Each time the ground shakes again, Drop, Cover, and Hold On.",
+          "protected": true
+        },
+        {
+          "scope": "safety_stories",
+          "card": "afterShaking.8",
+          "key": "Check for injuries and gas leaks – If you smell gas, leave the building at once.",
+          "protected": false
+        },
+        {
+          "scope": "safety_stories",
+          "card": "afterShaking.9",
+          "key": "Text, don't call – Messages often get through when phone lines are overloaded.",
+          "protected": false
+        }
+      ]
+    }
+  ]
+}
