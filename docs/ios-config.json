@@ -288,10 +288,10 @@
   },
   "emergency": {
     "urls": [
-      "https://data-staging.theshelter.app/v1/content/emergency/3d52e202dfaffdfbeb1b35629a9b8da999f80f13c53af5d1718a4cb3ab44d2d5.json"
+      "https://data-staging.theshelter.app/v1/content/emergency/78ec9688204ebb56b238494e525e0bde1b576f20474271fbc834fd72f3a0cea2.json"
     ],
-    "size_bytes": 426656,
-    "sha256": "3d52e202dfaffdfbeb1b35629a9b8da999f80f13c53af5d1718a4cb3ab44d2d5",
-    "generated_at": "2026-12-01T08:35:22Z"
+    "size_bytes": 426620,
+    "sha256": "78ec9688204ebb56b238494e525e0bde1b576f20474271fbc834fd72f3a0cea2",
+    "generated_at": "2026-12-01T08:40:54Z"
   }
 }
