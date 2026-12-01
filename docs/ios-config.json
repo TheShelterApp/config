@@ -286,5 +286,13 @@
         "min_build": 976
       }
     ]
+  },
+  "emergency": {
+    "urls": [
+      "https://data.theshelter.app/v1/content/emergency/262a675834dd8653373a4aa2d362dfbac99c1b5f51bee536ea24e4dcee20548e.json"
+    ],
+    "size_bytes": 426620,
+    "sha256": "262a675834dd8653373a4aa2d362dfbac99c1b5f51bee536ea24e4dcee20548e",
+    "generated_at": "2026-11-15T04:49:33Z"
   }
 }
