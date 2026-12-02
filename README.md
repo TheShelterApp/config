@@ -198,8 +198,10 @@ node tools/config-tool.mjs keygen cfg-2027a   # prints { kid, privatePkcs8Pem, p
   up to 1012 ignores it.
 - `kill-switches.off` (optional, 2026-11-30; every build up to 1012 ignores it): up to 32 entries
   `{ "name", "min_build"?, "max_build"?, "min_os"?, "max_os"? }` that switch one feature off. `name` is one of `emsc_socket`,
-  `ai_event_summary`, `ai_stats_summary`, `ai_headline_review`, `map_metal_layers`, `news_preview`, `area_history`; a
-  misspelt name fails `validate`. Every bound is inclusive and a missing one is open; `min_os` / `max_os` are `"major.minor"` and
+  `ai_event_summary`, `ai_stats_summary`, `ai_headline_review`, `map_metal_layers`, `news_preview`, `area_history`,
+  `ai_guide_ask` ("Ask the guides" in Prepare, SHLTR-109, 2026-12-02); a misspelt name fails `validate`. A build that
+  does not know a name keeps its entries and switches nothing off with them, so a new name can be signed before the build
+  that reads it ships. Every bound is inclusive and a missing one is open; `min_os` / `max_os` are `"major.minor"` and
   the patch is ignored (`"27.1"` covers 27.1.3). An entry with no bound switches the feature off for everyone. A feature
   is off when any entry with its name matches the device; two entries with one name are two ranges. There is no percentage.
   A build skips an entry that has a key it does not know, and the feature stays on there: when a later schema adds a
