@@ -20274,7 +20274,17 @@ var iosConfigSchema = external_exports.strictObject(iosConfigShape);
 var DIRECT_ORIGIN_PROVIDERS = ["usgs", "emsc"];
 var COMMUNITY_WRITE_MODES = ["normal", "readOnly", "disabled"];
 var NOTICE_SEVERITIES = ["info", "warning"];
-var SWITCH_NAMES = ["emsc_socket", "ai_event_summary", "ai_stats_summary", "ai_headline_review", "map_metal_layers", "news_preview", "area_history"];
+var SWITCH_NAMES = [
+  "emsc_socket",
+  "ai_event_summary",
+  "ai_stats_summary",
+  "ai_headline_review",
+  "map_metal_layers",
+  "news_preview",
+  "area_history",
+  /** "Ask the guides" in Prepare (SHLTR-109, on-device model). Builds that predate it ignore its entries. */
+  "ai_guide_ask"
+];
 var localizedText = (max) => external_exports.strictObject({ en: external_exports.string().min(1).max(max), ru: external_exports.string().min(1).max(max).optional() });
 var buildBounds = { min_build: external_exports.int().min(1).optional(), max_build: external_exports.int().min(1).optional() };
 var buildRangeReversed = (v) => v.min_build !== void 0 && v.max_build !== void 0 && v.min_build > v.max_build;
