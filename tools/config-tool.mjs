@@ -20721,9 +20721,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 var PUBLISH_DOCS = ["bundle", ...DOC_NAMES];
 var CONFIG_KV_NAMESPACE_IDS = {
-  dev: "09e4962211fd4228b99a0822045bfc93",
-  staging: "3705128b7f6a49ddb145dc48da1a5817",
-  prod: "10ae9d24b1dc49beb15635583d61a968"
+  dev: "dc81d5c88373466a826afd95f7f11cbf",
+  staging: "f52b34e19a4941bd92baa91298200df5",
+  prod: "5830dfa3f3804ea085bd631a531014b4"
 };
 var configBucket = (env) => `shelter-config-${env}`;
 var dataBucket = (env) => `shelter-data-${env}`;
