@@ -48,10 +48,13 @@ the gateway runs the restrictive compiled fallback (tier-2 off).
   and starts in an empty directory outside the checkout. `learn-gate` is the one job that reads the network before a seal; it holds
   nothing (see "The Learn pointer and its gate" and "The emergency pointer" below), and `publish` runs only after it
   passed. The prod upload jobs run in `prod-refresh` (no second approval).
-- Both seal jobs refuse a version (the branch commit count) that is not above the newest version in the mirror's history (a
-  rewritten history), and never re-seal after a rejected push: a refresh that lost a race to a publish is dropped;
-  a publish that lost a race to a refresh fails with "re-run this job"; when the commit that landed touches none of
-  docs/, tools/, published/, the one mirror commit is replayed on top of it.
+- Both seal jobs stop before the key step when the version (the branch commit count) is not above the version of the bundle
+  at the tip, if a key the env trusts signed that bundle for the env: on an append-only branch the count is always higher,
+  so this means a rewritten history. Restore the history, or the bundle file if only that was changed. The mirror's history
+  gives the floor of a publish and the source of a refresh.
+- Neither seal job re-seals after a rejected push: a refresh that lost a race to a publish is dropped; a publish that lost a
+  race to a refresh fails with "re-run this job"; when the commit that landed touches none of docs/, tools/, published/,
+  the one mirror commit is replayed on top of it.
 - Uploads run one at a time per env (concurrency group `config-upload-<env>`) and always upload the branch TIP's
   mirror; `config-tool publish` first reads the live versions and never overwrites a newer one.
 - The actions are pinned to commit SHAs. Dependabot (`.github/dependabot.yml`, read from `main`) proposes updates as pull

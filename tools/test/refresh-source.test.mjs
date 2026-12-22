@@ -79,13 +79,46 @@ test('one publish that reaches the branch twice, by a commit and by a merge, is 
 test('a version that is not below the commit count of its commit does not count', (t) => {
   const { repo, publish, verifier } = devRepo(t)
   const good = publish()
+  const goodBundle = repo.show('HEAD', DEV)
   publish({ version: 999999999 })
   publish({ version: Number(repo.git('rev-list', '--count', 'HEAD')) + 1 })
-  assert.equal(repo.verify(latest('dev', 'source'), verifier).stdout, `${good.gitSha} ${good.version}`)
-  repo.push()
-  const res = repo.step(sync(), { PINNED_VERIFY_MJS: verifier, ENV: 'dev', BRANCH: 'dev', GITHUB_SHA: repo.git('rev-parse', 'HEAD') })
+  const counts = () => {
+    assert.equal(repo.verify(latest('dev', 'source'), verifier).stdout, `${good.gitSha} ${good.version}`)
+    assert.equal(repo.verify(latest('dev', 'floor'), verifier).stdout, String(good.version))
+  }
+  const syncTip = () => {
+    repo.push()
+    return repo.step(sync(), { PINNED_VERIFY_MJS: verifier, ENV: 'dev', BRANCH: 'dev', GITHUB_SHA: repo.git('rev-parse', 'HEAD') })
+  }
+  // At the tip such a bundle stops the publish; once the file is restored, its place in the history does not.
+  counts()
+  publish({ version: 999999999 })
+  const stopped = syncTip()
+  assert.equal(stopped.code, 1, stopped.out)
+  assert.match(stopped.out, /is not above the published v999999999/)
+  assert.deepEqual(repo.exported(), {})
+  repo.commit('restore', { [DEV]: goodBundle })
+  counts()
+  const res = syncTip()
   assert.equal(res.code, 0, res.out)
+  assert.doesNotMatch(res.out, /::warning::/)
   assert.equal(repo.exported().VERSION, repo.git('rev-list', '--count', 'HEAD'))
+})
+
+test('a shortened branch history stops publish and refresh before anything is sealed', (t) => {
+  for (const [name, parent] of [['the last commits squashed into one', ['-p', 'HEAD~12']], ['the whole branch squashed into one commit', []]]) {
+    const repo = tempRepo(t)
+    repo.git('reset', '-q', '--hard', repo.git('commit-tree', ...parent, '-m', 'squashed', 'HEAD^{tree}'))
+    repo.git('push', '-q', '--force', 'origin', 'HEAD:refs/heads/main')
+    const count = repo.git('rev-list', '--count', 'HEAD')
+    assert.ok(Number(count) <= BASE_SOURCE.version, name)
+    for (const [step, script] of [['publish', sync()], ['refresh', locate()]]) {
+      const res = repo.step(script, { ENV: 'prod', BRANCH: 'main', REF: 'main', GITHUB_SHA: repo.git('rev-parse', 'HEAD') })
+      assert.equal(res.code, 1, `${name}, ${step}: ${res.out}`)
+      assert.match(res.out, new RegExp(`::error::v${count} .* is not above the published v110 — the branch history was rewritten`), `${name}, ${step}`)
+      assert.deepEqual(repo.exported(), {}, `${name}, ${step}`)
+    }
+  }
 })
 
 test('a gitSha that is not an ancestor of the commit does not count', (t) => {
@@ -200,14 +233,11 @@ test('publish, sync step: an older mirror at the tip neither lowers the floor no
   const repo = tempRepo(t)
   const head = repo.commit('older', mirrorAt(repo, OLDER.commit))
   repo.push()
-  const vars = { ENV: 'prod', BRANCH: 'main', GITHUB_SHA: head }
-  const res = repo.step(sync(), vars)
+  const res = repo.step(sync(), { ENV: 'prod', BRANCH: 'main', GITHUB_SHA: head })
   assert.equal(res.code, 0, res.out)
   assert.match(res.out, /::warning::the prod mirror at the tip of main is not the last published v110/)
-  // The same mirror, with a commit count (110) that the last publish already used.
-  const low = repo.step(sync().replace('$(git rev-list --count HEAD)', '110'), vars)
-  assert.equal(low.code, 1)
-  assert.match(low.out, /v110 .* is not above the published v110/)
+  assert.equal(repo.verify(latest('prod', 'floor')).stdout, '110')
+  assert.equal(repo.exported().VERSION, repo.git('rev-list', '--count', 'HEAD'))
 })
 
 test('refresh, push step: only a newer publish counts as "a publish landed meanwhile"', (t) => {
