@@ -1,4 +1,4 @@
-# TheShelterApp/config — validate on PR (documents, tool, workflow), publish per branch → env on push, and a freshness heartbeat.
+# TheShelterApp/config — publish per branch → env on push, and a freshness heartbeat. Pull requests are checked by validate.yml.
 # The signer/publisher is the bundled tools/config-tool.mjs (self-contained; no registry needed).
 #
 # Jobs and what each one may run (review findings [1]/[29]/[28]):
@@ -9,17 +9,21 @@
 #                   `staging`. It runs ONLY git, the verifier pinned in THIS file (PINNED_VERIFY_MJS) and the tool of
 #                   the pushed (approved) commit; the signing key is in ONE step, which runs nothing but that tool's
 #                   seal/seal-policy.
-#   publish-upload  after `publish`: uploads the branch TIP's mirror. No signing key, read-only GITHUB_TOKEN.
+#   publish-upload  after `publish`: uploads the branch TIP's mirror with the PUBLISHED tool: the checkout is data only
+#                   (published/<env>/v1), and the tool is taken from the commit named by the latest published bundle. No
+#                   signing key, read-only GITHUB_TOKEN.
 #   refresh         schedule/dispatch → re-seal the LAST PUBLISHED content of every env so nothing expires. Runs NO
-#                   branch-tip code at all: the published bundle is located and checked with PINNED_VERIFY_MJS (a
-#                   GITHUB_TOKEN push cannot change a workflow file), and the key step runs only the seal commands of
-#                   the tool at the published (signature-verified, previously approved) commit.
+#                   branch-tip code at all: the last published bundle is the newest valid one in the branch HISTORY, found
+#                   with PINNED_VERIFY_MJS (the file at the tip is only compared with it), and the key step runs only the
+#                   seal commands of the tool at the published (signature-verified, previously approved) commit.
 #   refresh-upload  after `refresh`: uploads each env branch's tip mirror, like publish-upload.
-# Branch-tip code (tools/config-tool.mjs publish) and `npx wrangler` with its unpinned dependency tree run ONLY in the
-# two upload jobs, which never reference the signing key and cannot push: a step boundary is not a security boundary
-# inside one job (any step can read the runner's memory), a job boundary is. The git push credential is never
-# persisted into .git/config (persist-credentials: false); it is handed to the `git push` command alone. The repo is
-# public, so fetches need no credential.
+# No job that holds a credential runs a tool that has not been published: a changed tools/config-tool.mjs signs once its
+# push is approved, and uploads once a publish of its commit has completed. `npx wrangler` with its unpinned dependency
+# tree runs ONLY in the two upload jobs, which never reference the signing key and cannot push: a step boundary is not a
+# security boundary inside one job (any step can read the runner's memory), a job boundary is. The git push credential is
+# never persisted into .git/config (persist-credentials: false); it is handed to the `git push` command alone. The repo
+# is public, so fetches need no credential. setup-node runs with package-manager-cache: false, so it never starts a
+# package manager in the checkout.
 #
 # Uploads are serialized per env (concurrency group config-upload-<env>, shared by publish-upload and refresh-upload;
 # a separate job so a prod publish parked on the reviewer never holds it). Each upload job uploads the branch TIP's
@@ -44,22 +48,19 @@
 #
 # Invariants this file relies on — DO NOT rewrite the history of dev/staging/main: the sealed version is the commit
 # count of the branch tip (monotonic only while history is append-only; both seal jobs fail loudly when the count is
-# not above the version the mirror holds), and the published `gitSha` must stay reachable. Actions are pinned to full
-# SHAs because this workflow holds a signing key.
+# not above the newest version in the mirror's history), that history is the record of what was last published, and the
+# published `gitSha` must stay reachable. Actions are pinned to full SHAs because this workflow holds a signing key
+# (.github/dependabot.yml proposes updates on dev).
 name: config
 on:
-  pull_request:
-    # A pull request that changes the documents, the bundled tool or this workflow is validated (a re-bundled
-    # tools/config-tool.mjs must accept the documents before it reaches a branch).
-    paths: ['docs/**', 'tools/**', '.github/workflows/**']
   push:
     branches: [dev, staging, main]
     paths: ['docs/**', 'tools/**', '.github/workflows/**']
   schedule:
     # Freshness heartbeat (the `refresh` job below). GitHub runs `schedule` ONLY from the workflow file on the
     # DEFAULT branch (`main`) — so this file is kept identical on dev/staging/main and the job checks out each
-    # env's branch itself. Twice a week keeps every signed doc far inside its max-age (bundle 30 d, policy
-    # 90 d) even if a run or two is missed, and the mirror commit keeps the repo "active" (GitHub disables
+    # env's branch itself. Twice a week keeps every signed doc far inside its max-age (30 d, the bundle and the
+    # policy) even if a run or two is missed, and the mirror commit keeps the repo "active" (GitHub disables
     # schedules on a public repo after 60 days without activity).
     - cron: '23 5 * * 1,4'
   # Manual run of the same refresh (e.g. to prove it after a workflow change, or ahead of an expiry).
@@ -71,11 +72,20 @@ permissions:
 
 env:
   # The envelope verifier every pre-signing decision uses: which published commit the refresh re-seals, the version
-  # floor, and the pre-push self-check. Pinned HERE on purpose and never read from the checkout. Keep KEYS/TRUSTED in
-  # step with the platform keyring (packages/domain/src/keyring.ts), iOS EmbeddedKeys and tools/verify-envelope.mjs.
-  #   node pinned-verify.mjs <file> --doc <doc> --env <dev|staging|prod> [--kid <kid>] [--version <n>] [--print git-sha|version]
+  # floor, the pre-push self-check, and which tool the upload jobs run. Pinned HERE on purpose and never read from the
+  # checkout. Keep KEYS/TRUSTED in step with the platform keyring (packages/domain/src/keyring.ts), iOS EmbeddedKeys and
+  # tools/verify-envelope.mjs. Tests: tools/test/ (run by validate.yml).
+  #   node pinned-verify.mjs <file> --doc <doc> --env <dev|staging|prod> [--kid <kid>] [--version <n>] [--print git-sha|version|source]
+  #   node pinned-verify.mjs --latest-in-history <path> --ref <commit> --doc <doc> --env <env> --print source|floor
+  # The second form walks every commit of <ref> that changed <path> (merges included) and takes the highest version. A
+  # file counts only if it passes the checks of the first form, its version is below the commit count of the commit that
+  # carries it (a real publish always is), and its gitSha is an ancestor of that commit.
+  #   source  prints "<gitSha> <version>"; fails when nothing counts, or when two gitShas share the highest version.
+  #   floor   prints the version alone; 0 with a warning when nothing counts (a first publish, or a key rotation that
+  #           dropped the kid of everything published so far).
   # Freshness is deliberately NOT checked: the refresh must be able to rescue an expired document.
   PINNED_VERIFY_MJS: |
+    import { execFileSync } from 'node:child_process'
     import { verify } from 'node:crypto'
     import { readFileSync } from 'node:fs'
     const KEYS = {
@@ -89,52 +99,89 @@ env:
       staging: ['cfg-2026a', 'cfg-2026e', 'cfg-2026d'],
       prod: ['cfg-2026d', 'cfg-2026e'],
     }
+    const USAGE = 'usage: pinned-verify.mjs <file> --doc <doc> --env <dev|staging|prod> [--kid <kid>] [--version <n>] [--print git-sha|version|source] | --latest-in-history <path> --ref <commit> --doc <doc> --env <env> --print source|floor'
     const args = process.argv.slice(2)
     const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined }
     const die = (msg) => { console.error(`pinned-verify: ${msg}`); process.exit(1) }
-    const [file] = args
     const doc = opt('doc'), env = opt('env'), kid = opt('kid'), version = opt('version'), print = opt('print')
-    if (!file || file.startsWith('--') || !doc || !Object.hasOwn(TRUSTED, env ?? '')) die('usage: pinned-verify.mjs <file> --doc <doc> --env <dev|staging|prod> [--kid <kid>] [--version <n>] [--print git-sha|version]')
-    let envelope
-    try { envelope = JSON.parse(readFileSync(file, 'utf8')) } catch (e) { die(`${file} is not readable JSON (${e.message})`) }
-    if (!envelope || typeof envelope !== 'object') die(`${file} is not an envelope`)
-    if (!TRUSTED[env].includes(envelope.kid)) die(`${file} is signed by kid ${envelope.kid}, which ${env} does not trust (${TRUSTED[env].join(', ')})`)
-    if (kid !== undefined && envelope.kid !== kid) die(`${file} is signed by kid ${envelope.kid}, expected ${kid} (CONFIG_KID and the CONFIG_ED25519_PRIVATE secret must name the same key)`)
-    const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(KEYS[envelope.kid], 'base64')])
-    const payload = Buffer.from(String(envelope.payload), 'base64')
-    if (!verify(null, payload, { key: spki, format: 'der', type: 'spki' }, Buffer.from(String(envelope.sig), 'base64'))) die(`${file}: the signature does NOT verify under ${envelope.kid}`)
-    let body
-    try { body = JSON.parse(payload.toString('utf8')) } catch (e) { die(`${file}: the signed payload is not JSON (${e.message})`) }
-    if (!body || body.doc !== doc || body.env !== env) die(`${file} is ${body?.doc}/${body?.env}, expected ${doc}/${env}`)
-    if (!Number.isInteger(body.version) || body.version < 1) die(`${file} carries no usable version`)
-    if (version !== undefined && String(body.version) !== version) die(`${file} is v${body.version}, expected v${version}`)
-    if (print === 'git-sha') {
-      if (!/^[0-9a-f]{40}$/.test(String(body.gitSha)) || /^0+$/.test(body.gitSha)) die(`${file} carries no usable gitSha`)
-      console.log(body.gitSha)
-    } else if (print === 'version') {
-      console.log(body.version)
-    } else if (print !== undefined) {
-      die(`unknown --print ${print}`)
+    const usableSha = (sha) => /^[0-9a-f]{40}$/.test(String(sha)) && !/^0+$/.test(sha)
+
+    // The signed body of one envelope; throws unless a kid this env trusts signed it for this doc and env.
+    function open(bytes, name) {
+      let envelope
+      try { envelope = JSON.parse(bytes.toString('utf8')) } catch (e) { throw new Error(`${name} is not readable JSON (${e.message})`) }
+      if (!envelope || typeof envelope !== 'object') throw new Error(`${name} is not an envelope`)
+      if (!TRUSTED[env].includes(envelope.kid)) throw new Error(`${name} is signed by kid ${envelope.kid}, which ${env} does not trust (${TRUSTED[env].join(', ')})`)
+      if (kid !== undefined && envelope.kid !== kid) throw new Error(`${name} is signed by kid ${envelope.kid}, expected ${kid} (CONFIG_KID and the CONFIG_ED25519_PRIVATE secret must name the same key)`)
+      const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(KEYS[envelope.kid], 'base64')])
+      const payload = Buffer.from(String(envelope.payload), 'base64')
+      if (!verify(null, payload, { key: spki, format: 'der', type: 'spki' }, Buffer.from(String(envelope.sig), 'base64'))) throw new Error(`${name}: the signature does NOT verify under ${envelope.kid}`)
+      let body
+      try { body = JSON.parse(payload.toString('utf8')) } catch (e) { throw new Error(`${name}: the signed payload is not JSON (${e.message})`) }
+      if (!body || body.doc !== doc || body.env !== env) throw new Error(`${name} is ${body?.doc}/${body?.env}, expected ${doc}/${env}`)
+      if (!Number.isInteger(body.version) || body.version < 1) throw new Error(`${name} carries no usable version`)
+      return body
+    }
+
+    // git's stdout, or null when git answers "no" (a non-zero exit) or the output is above 1 MiB, which no bundle is. A
+    // git that cannot run at all is an error, never a skipped candidate.
+    function git(...argv) {
+      try {
+        return execFileSync('git', argv, { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1024 * 1024 })
+      } catch (e) {
+        if (e.code === 'ENOBUFS' || (typeof e.status === 'number' && e.status !== 0)) return null
+        throw e
+      }
+    }
+
+    // Every publish of <path> in the history of <ref> that counts, reduced to the highest version and its gitShas.
+    function latestInHistory(path, ref) {
+      const commits = git('rev-list', '--full-history', ref, '--', path)
+      if (commits === null) die(`the history of ${path} at ${ref} cannot be read`)
+      let best = { version: 0, shas: new Set() }
+      for (const commit of commits.toString('utf8').split('\n').filter(Boolean)) {
+        const bytes = git('cat-file', 'blob', `${commit}:${path}`)
+        if (bytes === null) continue
+        let body
+        try { body = open(bytes, `${commit}:${path}`) } catch { continue }
+        if (body.version < best.version || !usableSha(body.gitSha)) continue
+        const count = git('rev-list', '--count', commit)
+        if (count === null) die(`the commit count of ${commit} cannot be read`)
+        if (body.version >= Number(count)) continue
+        if (git('merge-base', '--is-ancestor', body.gitSha, commit) === null) continue
+        if (body.version > best.version) best = { version: body.version, shas: new Set() }
+        best.shas.add(body.gitSha)
+      }
+      return best
+    }
+
+    if (!doc || !Object.hasOwn(TRUSTED, env ?? '')) die(USAGE)
+    if (args.includes('--latest-in-history')) {
+      const path = opt('latest-in-history'), ref = opt('ref')
+      if (!path || path.startsWith('--') || !ref || ref.startsWith('-') || !['source', 'floor'].includes(print)) die(USAGE)
+      const { version: latest, shas } = latestInHistory(path, ref)
+      if (print === 'floor') {
+        if (latest === 0) console.error(`::warning::no published ${env} ${doc} in the history of ${ref} is signed by a key ${env} trusts, so there is no version floor`)
+        console.log(latest)
+      } else {
+        if (latest === 0) die(`no published ${env} ${doc} in the history of ${ref} is signed by a key ${env} trusts (${TRUSTED[env].join(', ')}); publish once, then retry`)
+        if (shas.size > 1) die(`v${latest} was published from ${shas.size} different commits (${[...shas].join(', ')}); publish once to settle it, then retry`)
+        console.log(`${[...shas][0]} ${latest}`)
+      }
+    } else {
+      const [file] = args
+      if (!file || file.startsWith('--')) die(USAGE)
+      let body
+      try { body = open(readFileSync(file), file) } catch (e) { die(e.message) }
+      if (version !== undefined && String(body.version) !== version) die(`${file} is v${body.version}, expected v${version}`)
+      if ((print === 'git-sha' || print === 'source') && !usableSha(body.gitSha)) die(`${file} carries no usable gitSha`)
+      if (print === 'git-sha') console.log(body.gitSha)
+      else if (print === 'version') console.log(body.version)
+      else if (print === 'source') console.log(`${body.gitSha} ${body.version}`)
+      else if (print !== undefined) die(`unknown --print ${print}`)
     }
 
 jobs:
-  validate:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with: { node-version: '22' }
-      - run: node tools/config-tool.mjs validate docs/
-      # The same Learn pointer check the push-time `learn-gate` job runs, so a bad pointer fails the PR before merge. No
-      # secret, no environment; the job's token is the default one. Schema and own-data-host checks are offline; only a
-      # pointer that differs from the published mirror makes the tool GET the packs on the env's own data host.
-      - name: Check the Learn pointer (the push-time learn-gate command, no key, no credential)
-        env:
-          ENV: ${{ github.base_ref == 'main' && 'prod' || github.base_ref }}
-        run: node tools/config-tool.mjs learn-gate docs/ --env "$ENV" --published "published/$ENV/v1/ios-config.json" --summary "$GITHUB_STEP_SUMMARY"
-
   # The Learn pointer check (plan 2026-11-27, guard G6), in its own job so it never shares a runner with the signing
   # key: no environment, no secret, read-only token. It runs the tool of the EVENT commit (the one `publish` signs with)
   # against the event commit's mirror. Offline when docs/ios-config.json has no `learn` or the same `learn` as the
@@ -153,7 +200,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with: { node-version: '22' }
+        with: { node-version: '22', package-manager-cache: false }
       - name: Check the Learn pointer against the published pack (no key, no credential)
         run: node tools/config-tool.mjs learn-gate docs/ --env "$ENV" --published "published/$ENV/v1/ios-config.json" --summary "$GITHUB_STEP_SUMMARY"
 
@@ -171,7 +218,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with: { node-version: '22' }
+        with: { node-version: '22', package-manager-cache: false }
       - name: Sync to the branch tip, confirm this push is still the latest, check the version (git + pinned verifier only)
         run: |
           set -euo pipefail
@@ -194,14 +241,16 @@ jobs:
           # The approved docs AND tool, taken from the event commit itself (equal to the tip's, checked above).
           SRC=$(mktemp -d)
           git archive "$GITHUB_SHA" docs tools | tar -x -C "$SRC"
-          # Version = commit count of the TIP. It must be strictly above the version the mirror holds (review [9]):
-          # a rewritten history (force-push, rebase, squash) can lower the count, and consumers treat a lower
-          # version as a rollback (the gateway drops to its restrictive fallback policy, iOS keeps last-good).
+          # Version = commit count of the TIP. It must be strictly above every version the branch has published
+          # (review [9]): a rewritten history (force-push, rebase, squash) can lower the count, and consumers treat a
+          # lower version as a rollback (the gateway drops to its restrictive fallback policy, iOS keeps last-good).
+          # The floor comes from the mirror's history, not from the file at the tip; with nothing valid in it (first
+          # publish, key rotation) the floor is 0 and the verifier prints a warning.
           VERSION=$(git rev-list --count HEAD)
           MIRROR="published/$ENV/v1/bundle.json"
-          PUBLISHED=0
-          if [ -e "$MIRROR" ]; then
-            PUBLISHED=$(node "$RUNNER_TEMP/pinned-verify.mjs" "$MIRROR" --doc bundle --env "$ENV" --print version)
+          PUBLISHED=$(node "$RUNNER_TEMP/pinned-verify.mjs" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print floor)
+          if [ -e "$MIRROR" ] && ! node "$RUNNER_TEMP/pinned-verify.mjs" "$MIRROR" --doc bundle --env "$ENV" --version "$PUBLISHED"; then
+            echo "::warning::the $ENV mirror at the tip of $BRANCH is not the last published v$PUBLISHED; this publish replaces it"
           fi
           if [ "$VERSION" -le "$PUBLISHED" ]; then
             echo "::error::v$VERSION (the commit count of $BRANCH) is not above the published v$PUBLISHED — the branch history was rewritten; restore it (never force-push dev/staging/main) before publishing"
@@ -217,9 +266,10 @@ jobs:
         run: |
           set -euo pipefail
           node "$SRC/tools/config-tool.mjs" seal "$SRC/docs/" --env "$ENV" --version "$VERSION" --git-sha "$GITHUB_SHA" --kid "$CONFIG_KID" --out "published/$ENV/v1/"
-          # --max-age 90d: a stable policy must not silently expire between infrequent edits; the `refresh`
-          # heartbeat below keeps it fresh well inside that. An expiry is observable in the gateway's status.json.
-          node "$SRC/tools/config-tool.mjs" seal-policy "$SRC/docs/alerts-policy.json" --env "$ENV" --version "$VERSION" --kid "$CONFIG_KID" --max-age 7776000 --out "published/$ENV/v1/"
+          # --max-age 30d, like the bundle: long enough for the twice-weekly `refresh` heartbeat below to keep a stable
+          # policy fresh, short enough that a replaced policy stops being valid soon. An expiry is observable in the
+          # gateway's status.json.
+          node "$SRC/tools/config-tool.mjs" seal-policy "$SRC/docs/alerts-policy.json" --env "$ENV" --version "$VERSION" --kid "$CONFIG_KID" --max-age 2592000 --out "published/$ENV/v1/"
       - name: Self-check every sealed file before anything leaves the runner (no key)
         env:
           CONFIG_KID: ${{ vars.CONFIG_KID || 'cfg-2026a' }}
@@ -282,26 +332,56 @@ jobs:
     env:
       ENV: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
     steps:
-      # The branch TIP (resolved when this job starts, i.e. after it holds the upload group), not the event commit.
+      # The branch TIP (resolved when this job starts, i.e. after it holds the upload group), not the event commit. It is
+      # DATA only (published/<env>/v1); the full history is there to find the last publish and its tool.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with: { ref: "${{ github.ref_name }}", persist-credentials: false }
+        with: { ref: "${{ github.ref_name }}", fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with: { node-version: '22' }
+        with: { node-version: '22', package-manager-cache: false }
+      - name: Take the tool from the last published commit and the mirror from the tip (no credential)
+        run: |
+          set -euo pipefail
+          V="$RUNNER_TEMP/pinned-verify.mjs"
+          printf '%s\n' "$PINNED_VERIFY_MJS" > "$V"
+          UPLOAD=$(mktemp -d "$RUNNER_TEMP/upload.XXXXXX")
+          mkdir "$UPLOAD/tool" "$UPLOAD/data" "$UPLOAD/cwd"
+          MIRROR="published/$ENV/v1/bundle.json"
+          git archive HEAD "published/$ENV/v1" | tar -x -C "$UPLOAD/data"
+          # The tip mirror must be the last published bundle: the newest valid one in the branch history.
+          LATEST=$(node "$V" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print source)
+          TIP=$(node "$V" "$UPLOAD/data/$MIRROR" --doc bundle --env "$ENV" --print source)
+          if [ "$TIP" != "$LATEST" ]; then
+            echo "::error::the $ENV mirror at the tip ($TIP) is not the last published bundle ($LATEST); nothing is uploaded. Run the refresh, which repairs the mirror"
+            exit 1
+          fi
+          TOOL_SHA=${LATEST% *}
+          git archive "$TOOL_SHA" tools | tar -x -C "$UPLOAD/tool"
+          echo "UPLOAD=$UPLOAD" >> "$GITHUB_ENV"
+          echo "tool commit: $TOOL_SHA"
+      # Both steps start in an empty directory outside the checkout: npx and wrangler read package and project files
+      # from the directory they start in. The flags must stay ones that the last PUBLISHED tool understands.
+      - name: Show the upload plan and its transport (dry run, no credential)
+        run: |
+          cd "$UPLOAD/cwd"
+          node "$UPLOAD/tool/tools/config-tool.mjs" publish "$UPLOAD/data/published/$ENV/v1/" --env "$ENV" --policy --r2 --then-kv --data-copy --dry-run
       - name: Upload the tip mirror (alerts policy → data bucket; bundle → config bucket + KV + public data copy)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node tools/config-tool.mjs publish "published/$ENV/v1/" --env "$ENV" --policy --r2 --then-kv --data-copy
+        run: |
+          cd "$UPLOAD/cwd"
+          node "$UPLOAD/tool/tools/config-tool.mjs" publish "$UPLOAD/data/published/$ENV/v1/" --env "$ENV" --policy --r2 --then-kv --data-copy
 
   # Unattended freshness: re-seal the LAST PUBLISHED content of every env with a fresh generatedAt, so a stable,
   # rarely-edited config never silently expires (an expired BUNDLE strands fresh installs on the compiled
   # default and blocks kill-switch delivery; an expired POLICY drops the gateway to the restrictive fallback).
   # No REVIEWER gate, and it is safe without one: the content is NOT the branch HEAD but the docs (and the signing
-  # tool) at the `gitSha` recorded inside the currently published bundle — whose SIGNATURE is verified first by the
-  # pinned verifier, and which must be an ancestor of this branch — i.e. exactly what was last approved and
-  # published. A push that is still waiting on the prod reviewer, an edited bundle.json, or a foreign commit can
-  # therefore never be released by the schedule. The version (commit count) only grows (checked), so consumer
-  # version floors accept it.
+  # tool) at the `gitSha` of the newest valid bundle in this branch's HISTORY (PINNED_VERIFY_MJS, --latest-in-history),
+  # i.e. exactly what was last approved and published. The history is append-only, so the content does not depend on
+  # what the mirror file at the tip holds: a push that is still waiting on the prod reviewer, an edited or replaced
+  # bundle.json, or a foreign commit can never be released by the schedule. When the mirror at the tip is not that last
+  # publish, the job repairs it with the same re-seal and then ends RED, so that somebody looks. The version (commit
+  # count) only grows (checked), so consumer version floors accept it.
   # Each leg runs in an environment only so it can read that env's secrets/variables: `prod-refresh` (no reviewer,
   # branch main) for prod, `dev` / `staging` for the others. Keyed on the MATRIX, not github.ref_name — a scheduled
   # run's ref is always main, which would hand the prod key to the dev/staging legs.
@@ -329,21 +409,30 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { ref: "${{ matrix.ref }}", fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with: { node-version: '22' }
+        with: { node-version: '22', package-manager-cache: false }
       - name: Locate the last published (reviewed) content with the pinned verifier, check the version
         run: |
           set -euo pipefail
           printf '%s\n' "$PINNED_VERIFY_MJS" > "$RUNNER_TEMP/pinned-verify.mjs"
           V="$RUNNER_TEMP/pinned-verify.mjs"
           MIRROR="published/$ENV/v1/bundle.json"
-          # Trust the gitSha ONLY if the published bundle verifies under one of the env's trusted PUBLIC keys and is
-          # the bundle for THIS env. Nothing from the checkout runs here. Expiry is deliberately NOT checked — an
-          # expired bundle is exactly what this job must rescue.
-          PUBLISHED_SHA=$(node "$V" "$MIRROR" --doc bundle --env "$ENV" --print git-sha)
-          PUBLISHED=$(node "$V" "$MIRROR" --doc bundle --env "$ENV" --print version)
-          git cat-file -e "$PUBLISHED_SHA^{commit}"
-          # Must be on THIS branch's own history: a sha from another branch cannot be smuggled in via bundle.json.
-          git merge-base --is-ancestor "$PUBLISHED_SHA" HEAD || { echo "::error::published gitSha $PUBLISHED_SHA is not an ancestor of $REF"; exit 1; }
+          # The source is the newest valid bundle in the branch's history: signed by one of the env's trusted PUBLIC
+          # keys, for THIS env, with a gitSha on this branch. Nothing from the checkout runs here. Expiry is
+          # deliberately NOT checked — an expired bundle is exactly what this job must rescue.
+          LATEST=$(node "$V" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print source)
+          PUBLISHED_SHA=${LATEST% *}
+          PUBLISHED=${LATEST#* }
+          # The mirror at the tip must be that publish, every file of it. If not, this run repairs it and ends red.
+          ALTERED=
+          [ "$(node "$V" "$MIRROR" --doc bundle --env "$ENV" --print source)" = "$LATEST" ] || ALTERED=" bundle"
+          for doc in ios-config origins alert-thresholds features kill-switches; do
+            node "$V" "published/$ENV/v1/$doc.json" --doc "$doc" --env "$ENV" --version "$PUBLISHED" || ALTERED="$ALTERED $doc"
+          done
+          node "$V" "published/$ENV/v1/alerts/policy.json" --doc alerts-policy --env "$ENV" --version "$PUBLISHED" || ALTERED="$ALTERED alerts-policy"
+          if [ -n "$ALTERED" ]; then
+            echo "::error::the $ENV mirror at the tip of $REF is not the last published v$PUBLISHED (differs:$ALTERED); re-sealing the published content over it"
+            echo "MIRROR_ALTERED=1" >> "$GITHUB_ENV"
+          fi
           # Version = commit count of the tip, strictly above the published one (review [9]; see `publish`).
           VERSION=$(git rev-list --count HEAD)
           if [ "$VERSION" -le "$PUBLISHED" ]; then
@@ -365,7 +454,7 @@ jobs:
         run: |
           set -euo pipefail
           node "$SRC/tools/config-tool.mjs" seal "$SRC/docs/" --env "$ENV" --version "$VERSION" --git-sha "$PUBLISHED_SHA" --kid "$CONFIG_KID" --out "published/$ENV/v1/"
-          node "$SRC/tools/config-tool.mjs" seal-policy "$SRC/docs/alerts-policy.json" --env "$ENV" --version "$VERSION" --kid "$CONFIG_KID" --max-age 7776000 --out "published/$ENV/v1/"
+          node "$SRC/tools/config-tool.mjs" seal-policy "$SRC/docs/alerts-policy.json" --env "$ENV" --version "$VERSION" --kid "$CONFIG_KID" --max-age 2592000 --out "published/$ENV/v1/"
       - name: Self-check every re-sealed file (no key; pinned verifier only)
         env:
           CONFIG_KID: ${{ vars.CONFIG_KID || 'cfg-2026a' }}
@@ -404,18 +493,24 @@ jobs:
             echo "::error::the refreshed mirror could not be pushed to $REF — re-run the refresh"
             exit 1
           fi
-          git show "origin/$REF:published/$ENV/v1/bundle.json" > "$RUNNER_TEMP/tip-bundle.json"
-          TIP_SHA=$(node "$RUNNER_TEMP/pinned-verify.mjs" "$RUNNER_TEMP/tip-bundle.json" --doc bundle --env "$ENV" --print git-sha)
+          LATEST=$(node "$RUNNER_TEMP/pinned-verify.mjs" --latest-in-history "published/$ENV/v1/bundle.json" --ref "origin/$REF" --doc bundle --env "$ENV" --print source)
+          TIP_SHA=${LATEST% *}
           if [ "$TIP_SHA" != "$PUBLISHED_SHA" ]; then
             echo "::notice::a publish landed on $REF meanwhile (docs @ $TIP_SHA) — this refresh of $PUBLISHED_SHA is dropped, nothing of it is uploaded (the upload job uploads the tip mirror)"
             exit 0
           fi
-          echo "::error::another mirror commit of the same content landed on $REF meanwhile — re-run the refresh"
+          echo "::error::another mirror commit, but no newer publish, landed on $REF meanwhile — re-run the refresh"
+          exit 1
+      - name: End red when the mirror at the tip was not the last publish
+        if: ${{ always() && env.MIRROR_ALTERED == '1' }}
+        run: |
+          echo "::error::the $ENV mirror at the tip of $REF was not the last published content when this run started (see the locate step); check who changed published/$ENV/"
           exit 1
 
   # The refresh's uploads, one leg per env (see publish-upload). Each leg uploads its branch's TIP mirror — never the
   # refresh job's own sealed files — so a refresh that was dropped (a publish landed meanwhile) or failed uploads
-  # nothing stale: config-tool skips when the tip mirror is already live, and never overwrites a newer version.
+  # nothing stale: config-tool skips when the tip mirror is already live, and never overwrites a newer version. It also
+  # runs after a refresh that ended red because it repaired the mirror.
   refresh-upload:
     needs: refresh
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
@@ -435,13 +530,39 @@ jobs:
       ENV: ${{ matrix.env }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with: { ref: "${{ matrix.ref }}", persist-credentials: false }
+        with: { ref: "${{ matrix.ref }}", fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with: { node-version: '22' }
-      # Uses the env branch's own tools/config-tool.mjs (dev's for dev, …): a tool change lands dev → staging → main,
-      # so every branch already has a tool that understands these flags by the time main's workflow calls it.
+        with: { node-version: '22', package-manager-cache: false }
+      - name: Take the tool from the last published commit and the mirror from the tip (no credential)
+        run: |
+          set -euo pipefail
+          V="$RUNNER_TEMP/pinned-verify.mjs"
+          printf '%s\n' "$PINNED_VERIFY_MJS" > "$V"
+          UPLOAD=$(mktemp -d "$RUNNER_TEMP/upload.XXXXXX")
+          mkdir "$UPLOAD/tool" "$UPLOAD/data" "$UPLOAD/cwd"
+          MIRROR="published/$ENV/v1/bundle.json"
+          git archive HEAD "published/$ENV/v1" | tar -x -C "$UPLOAD/data"
+          # The tip mirror must be the last published bundle: the newest valid one in the branch history.
+          LATEST=$(node "$V" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print source)
+          TIP=$(node "$V" "$UPLOAD/data/$MIRROR" --doc bundle --env "$ENV" --print source)
+          if [ "$TIP" != "$LATEST" ]; then
+            echo "::error::the $ENV mirror at the tip ($TIP) is not the last published bundle ($LATEST); nothing is uploaded. Run the refresh, which repairs the mirror"
+            exit 1
+          fi
+          TOOL_SHA=${LATEST% *}
+          git archive "$TOOL_SHA" tools | tar -x -C "$UPLOAD/tool"
+          echo "UPLOAD=$UPLOAD" >> "$GITHUB_ENV"
+          echo "tool commit: $TOOL_SHA"
+      # Both steps start in an empty directory outside the checkout: npx and wrangler read package and project files
+      # from the directory they start in. The flags must stay ones that the last PUBLISHED tool understands.
+      - name: Show the upload plan and its transport (dry run, no credential)
+        run: |
+          cd "$UPLOAD/cwd"
+          node "$UPLOAD/tool/tools/config-tool.mjs" publish "$UPLOAD/data/published/$ENV/v1/" --env "$ENV" --policy --r2 --then-kv --data-copy --dry-run
       - name: Upload the tip mirror (alerts policy → data bucket; bundle → config bucket + KV + public data copy)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node tools/config-tool.mjs publish "published/$ENV/v1/" --env "$ENV" --policy --r2 --then-kv --data-copy
+        run: |
+          cd "$UPLOAD/cwd"
+          node "$UPLOAD/tool/tools/config-tool.mjs" publish "$UPLOAD/data/published/$ENV/v1/" --env "$ENV" --policy --r2 --then-kv --data-copy
