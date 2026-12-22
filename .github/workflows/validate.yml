@@ -1,0 +1,31 @@
+# The pull request check: the documents, the bundled tool, the Learn and emergency pointers, and the tests of publish.yml.
+# It has a workflow of its own, with pull_request as the only trigger and no path filter, so that every pull request gets a
+# result and no other event of the publish workflow can report one under this name. No secret, no environment.
+name: validate
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Full history: the tests replay the publish workflow on a fixed, already published commit.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: '22', package-manager-cache: false }
+      # A re-bundled tools/config-tool.mjs must accept the documents before it reaches a branch.
+      - run: node tools/config-tool.mjs validate docs/
+      # The same Learn pointer check the push-time `learn-gate` job runs, so a bad pointer fails the PR before merge. The
+      # schema and own-data-host checks are offline; only a pointer that differs from the published mirror makes the tool
+      # GET the packs on the env's own data host.
+      - name: Check the Learn pointer (the push-time learn-gate command, no key, no credential)
+        env:
+          ENV: ${{ github.base_ref == 'main' && 'prod' || github.base_ref }}
+        run: node tools/config-tool.mjs learn-gate docs/ --env "$ENV" --published "published/$ENV/v1/ios-config.json" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Test the publish workflow's scripts
+        run: node --test tools/test/*.test.mjs
