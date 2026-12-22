@@ -48,9 +48,9 @@
 #
 # Invariants this file relies on — DO NOT rewrite the history of dev/staging/main: the sealed version is the commit
 # count of the branch tip (monotonic only while history is append-only; both seal jobs fail loudly when the count is
-# not above the newest version in the mirror's history), that history is the record of what was last published, and the
-# published `gitSha` must stay reachable. Actions are pinned to full SHAs because this workflow holds a signing key
-# (.github/dependabot.yml proposes updates on dev).
+# not above the version of the validly signed bundle at the tip), the mirror's history is the record of what was last
+# published (the version floor and the refresh source), and the published `gitSha` must stay reachable. Actions are
+# pinned to full SHAs because this workflow holds a signing key (.github/dependabot.yml proposes updates on dev).
 name: config
 on:
   push:
@@ -241,20 +241,28 @@ jobs:
           # The approved docs AND tool, taken from the event commit itself (equal to the tip's, checked above).
           SRC=$(mktemp -d)
           git archive "$GITHUB_SHA" docs tools | tar -x -C "$SRC"
-          # Version = commit count of the TIP. It must be strictly above every version the branch has published
-          # (review [9]): a rewritten history (force-push, rebase, squash) can lower the count, and consumers treat a
-          # lower version as a rollback (the gateway drops to its restrictive fallback policy, iOS keeps last-good).
-          # The floor comes from the mirror's history, not from the file at the tip; with nothing valid in it (first
-          # publish, key rotation) the floor is 0 and the verifier prints a warning.
+          # Version = commit count of the TIP. It must be strictly above what the branch has published (review [9]):
+          # consumers treat a lower version as a rollback (the gateway drops to its restrictive fallback policy, iOS
+          # keeps last-good). Two versions are compared with it:
+          #   AT_TIP     the bundle at the tip, when a key this env trusts signed it for this env (0 otherwise). On an
+          #              append-only branch it is always below the commit count, so a count that is not above it means
+          #              a rewritten history (force-push, rebase, squash).
+          #   PUBLISHED  the floor: the last publish in the mirror's history, which only holds versions below the
+          #              commit count of their own commit. With nothing valid in it (first publish, key rotation) it is
+          #              0 and the verifier prints a warning.
           VERSION=$(git rev-list --count HEAD)
           MIRROR="published/$ENV/v1/bundle.json"
-          PUBLISHED=$(node "$RUNNER_TEMP/pinned-verify.mjs" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print floor)
-          if [ -e "$MIRROR" ] && ! node "$RUNNER_TEMP/pinned-verify.mjs" "$MIRROR" --doc bundle --env "$ENV" --version "$PUBLISHED"; then
-            echo "::warning::the $ENV mirror at the tip of $BRANCH is not the last published v$PUBLISHED; this publish replaces it"
+          AT_TIP=0
+          if [ -e "$MIRROR" ]; then
+            AT_TIP=$(node "$RUNNER_TEMP/pinned-verify.mjs" "$MIRROR" --doc bundle --env "$ENV" --print version) || AT_TIP=0
           fi
-          if [ "$VERSION" -le "$PUBLISHED" ]; then
-            echo "::error::v$VERSION (the commit count of $BRANCH) is not above the published v$PUBLISHED — the branch history was rewritten; restore it (never force-push dev/staging/main) before publishing"
+          PUBLISHED=$(node "$RUNNER_TEMP/pinned-verify.mjs" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print floor)
+          if [ "$VERSION" -le "$AT_TIP" ] || [ "$VERSION" -le "$PUBLISHED" ]; then
+            echo "::error::v$VERSION (the commit count of $BRANCH) is not above the published v$(( AT_TIP > PUBLISHED ? AT_TIP : PUBLISHED )) — the branch history was rewritten; restore it (never force-push dev/staging/main) before publishing"
             exit 1
+          fi
+          if [ "$AT_TIP" != "$PUBLISHED" ]; then
+            echo "::warning::the $ENV mirror at the tip of $BRANCH is not the last published v$PUBLISHED; this publish replaces it"
           fi
           { echo "SRC=$SRC"; echo "VERSION=$VERSION"; } >> "$GITHUB_ENV"
       - name: Validate the approved docs with the approved tool
@@ -416,9 +424,18 @@ jobs:
           printf '%s\n' "$PINNED_VERIFY_MJS" > "$RUNNER_TEMP/pinned-verify.mjs"
           V="$RUNNER_TEMP/pinned-verify.mjs"
           MIRROR="published/$ENV/v1/bundle.json"
+          # Version = commit count of the tip, strictly above the validly signed bundle at the tip (review [9]; see
+          # `publish`). Checked first: in a rewritten history the lookup below can find an older publish, or none.
+          VERSION=$(git rev-list --count HEAD)
+          AT_TIP=$(node "$V" "$MIRROR" --doc bundle --env "$ENV" --print version) || AT_TIP=0
+          if [ "$VERSION" -le "$AT_TIP" ]; then
+            echo "::error::v$VERSION (the commit count of $REF) is not above the published v$AT_TIP — the branch history was rewritten; restore it before refreshing"
+            exit 1
+          fi
           # The source is the newest valid bundle in the branch's history: signed by one of the env's trusted PUBLIC
-          # keys, for THIS env, with a gitSha on this branch. Nothing from the checkout runs here. Expiry is
-          # deliberately NOT checked — an expired bundle is exactly what this job must rescue.
+          # keys, for THIS env, with a gitSha on this branch and a version below the commit count (so below VERSION).
+          # Nothing from the checkout runs here. Expiry is deliberately NOT checked — an expired bundle is exactly what
+          # this job must rescue.
           LATEST=$(node "$V" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print source)
           PUBLISHED_SHA=${LATEST% *}
           PUBLISHED=${LATEST#* }
@@ -432,12 +449,6 @@ jobs:
           if [ -n "$ALTERED" ]; then
             echo "::error::the $ENV mirror at the tip of $REF is not the last published v$PUBLISHED (differs:$ALTERED); re-sealing the published content over it"
             echo "MIRROR_ALTERED=1" >> "$GITHUB_ENV"
-          fi
-          # Version = commit count of the tip, strictly above the published one (review [9]; see `publish`).
-          VERSION=$(git rev-list --count HEAD)
-          if [ "$VERSION" -le "$PUBLISHED" ]; then
-            echo "::error::v$VERSION (the commit count of $REF) is not above the published v$PUBLISHED — the branch history was rewritten; restore it before refreshing"
-            exit 1
           fi
           # Extract docs/ and tools/ at the published sha into a scratch dir — the worktree is never mutated, so a
           # doc deleted since then cannot be resurrected into the mirror commit.
