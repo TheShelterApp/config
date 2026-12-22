@@ -85,8 +85,14 @@ export function tempRepo(t, { branch = 'main', at = BASE } = {}) {
   const origin = join(tmp, 'origin.git')
   const runnerTemp = join(tmp, 'runner')
   const githubEnv = join(tmp, 'github-env')
+  const bin = join(tmp, 'bin')
   mkdirSync(runnerTemp)
+  mkdirSync(bin)
   writeFileSync(githubEnv, '')
+  // The runner's GNU tar reads its input to the end; the tar of macOS can stop at the end-of-archive mark, and then
+  // `git archive | tar -x` sometimes fails under pipefail. This wrapper reads the rest, so a local run is like CI.
+  const tar = execFileSync('bash', ['-c', 'command -v tar'], { encoding: 'utf8' }).trim()
+  writeFileSync(join(bin, 'tar'), `#!/bin/bash\n"${tar}" "$@"\ncode=$?\ncat > /dev/null\nexit $code\n`, { mode: 0o755 })
   const objects = join(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim(), 'objects')
   const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
   const git = (...argv) => execFileSync('git', argv, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim()
@@ -116,7 +122,7 @@ export function tempRepo(t, { branch = 'main', at = BASE } = {}) {
     step(script, vars = {}) {
       const res = spawnSync('bash', ['-e', '-c', script], {
         cwd: dir, encoding: 'utf8',
-        env: { ...env, PINNED_VERIFY_MJS: pinnedVerifier(), RUNNER_TEMP: runnerTemp, GITHUB_ENV: githubEnv, ...vars },
+        env: { ...env, PINNED_VERIFY_MJS: pinnedVerifier(), PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: runnerTemp, GITHUB_ENV: githubEnv, ...vars },
       })
       return { code: res.status, out: `${res.stdout}${res.stderr}` }
     },
