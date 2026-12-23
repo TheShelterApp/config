@@ -201,7 +201,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22', package-manager-cache: false }
       - name: Check the Learn pointer against the published pack (no key, no credential)
         run: node tools/config-tool.mjs learn-gate docs/ --env "$ENV" --published "published/$ENV/v1/ios-config.json" --summary "$GITHUB_STEP_SUMMARY"
@@ -219,7 +219,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22', package-manager-cache: false }
       - name: Sync to the branch tip, confirm this push is still the latest, check the version (git + pinned verifier only)
         run: |
@@ -346,7 +346,7 @@ jobs:
       # DATA only (published/<env>/v1); the full history is there to find the last publish and its tool.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { ref: "${{ github.ref_name }}", fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22', package-manager-cache: false }
       - name: Take the tool from the last published commit and the mirror from the tip (no credential)
         run: |
@@ -419,7 +419,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { ref: "${{ matrix.ref }}", fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22', package-manager-cache: false }
       - name: Locate the last published (reviewed) content with the pinned verifier, check the version
         run: |
@@ -551,7 +551,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { ref: "${{ matrix.ref }}", fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22', package-manager-cache: false }
       - name: Take the tool from the last published commit and the mirror from the tip (no credential)
         run: |
