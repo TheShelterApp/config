@@ -1,0 +1,9 @@
+# The actions in .github/workflows are pinned to commit SHAs; Dependabot proposes the updates. They target dev: an update
+# goes dev → staging → main like every other change. GitHub reads this file from the default branch (main) only.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly

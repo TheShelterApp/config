@@ -16,30 +16,54 @@ the gateway runs the restrictive compiled fallback (tier-2 off).
   The default branch is `main`. Edits go `dev` → `staging` → `main`; never rewrite the history of those branches.
 - Version = the branch commit count (monotonic; consumers treat a lower version as a rollback).
 - Freshness: the scheduled `refresh` (Mon/Thu 05:23 UTC, from `main`) re-seals the LAST PUBLISHED content of every
-  env (never an unapproved push) so nothing expires (bundle 30 d, policy 90 d).
+  env (never an unapproved push) so nothing expires (30 d, the bundle and the alerts policy).
 
-## CI jobs (`.github/workflows/publish.yml`)
+## CI jobs (`.github/workflows/publish.yml`, `validate.yml`)
 
 | job | trigger | runs | holds |
 |---|---|---|---|
+| `validate` (`validate.yml`) | every pull request | the pull request's tool (`validate`, `learn-gate`) and the workflow tests in `tools/test/` | nothing: no environment, no secret, read-only GITHUB_TOKEN |
 | `learn-gate` | push to dev/staging/main | the PUSHED commit's `tools/config-tool.mjs learn-gate` | nothing: no environment, no secret, read-only GITHUB_TOKEN |
 | `publish` | push to dev/staging/main, after `learn-gate` passed | git, the workflow-pinned verifier, the PUSHED commit's tool | signing key (one step: seal/seal-policy only), push credential (the `git push` only) |
-| `publish-upload` | after `publish` | the branch tip's `tools/config-tool.mjs publish`, `npx wrangler` | `CLOUDFLARE_API_TOKEN` (read-only GITHUB_TOKEN) |
+| `publish-upload` | after `publish` | the workflow-pinned verifier, the PUBLISHED commit's `tools/config-tool.mjs publish`, `npx wrangler` — the branch tip is data only | `CLOUDFLARE_API_TOKEN` (read-only GITHUB_TOKEN) |
 | `refresh` | Mon/Thu 05:23 UTC, dispatch | git, the workflow-pinned verifier, the PUBLISHED commit's tool — no branch-tip code | signing key (one step: seal/seal-policy only), push credential (the `git push` only) |
 | `refresh-upload` | after `refresh` | like `publish-upload`, per env | like `publish-upload` |
 
-- Branch-tip code and `npx wrangler` (unpinned dependency tree) run only in the upload jobs, which never see the
-  signing key and cannot push. `learn-gate` is the one job that reads the network before a seal; it holds nothing
-  (see "The Learn pointer and its gate" and "The emergency pointer" below), and `publish` runs only after it passed. The
-  prod upload jobs run in `prod-refresh` (no second approval).
-- The refresh locates "the last published content" with the verifier pinned in the workflow file
-  (`PINNED_VERIFY_MJS`), not with `tools/verify-envelope.mjs` from the checkout.
-- Both seal jobs refuse a version (the branch commit count) that is not above the version the mirror holds (a
-  rewritten history), and never re-seal after a rejected push: a refresh that lost a race to a publish is dropped;
-  a publish that lost a race to a refresh fails with "re-run this job"; when the commit that landed touches none of
-  docs/, tools/, published/, the one mirror commit is replayed on top of it.
+- **What was last published** is the newest valid bundle in the branch's HISTORY of `published/<env>/v1/bundle.json`, found
+  by the verifier pinned in the workflow file (`PINNED_VERIFY_MJS`, `--latest-in-history`), not by `tools/verify-envelope.mjs`
+  from the checkout and not by the file at the tip. A bundle counts when a key the env trusts signed it for that env, its
+  version is below the commit count of the commit that carries it, and its `gitSha` is an ancestor of that commit.
+- **The refresh re-seals that publish.** When the mirror at the tip is something else, the refresh writes the published
+  content over it at a new version and then ends **red**; `refresh-upload` still uploads the repaired mirror. Find out who
+  changed `published/`; the next refresh is green. `publish` prints a warning in the same case and replaces the mirror.
+  A rewritten history is not repaired this way (see "Both seal jobs stop" below).
+- **Two commits published at the same highest version**: the refresh refuses, and one publish settles it. **No bundle under a
+  trusted key** (first publish, or a rotation that dropped the old kid): the refresh fails, and `publish` continues from
+  floor 0 with a warning. Publish once after such a rotation.
+- **The upload jobs run published tool code only.** The branch tip is data (`published/<env>/v1`): it must be the last
+  published bundle, and `tools/` is taken from that bundle's `gitSha`. The log prints `tool commit: <sha>`, then the dry-run
+  plan with the exact upload commands (the transport), then the upload. So a changed `tools/config-tool.mjs` signs once
+  its push is approved, and uploads once a publish of its commit has completed; a refresh alone never switches to it. For
+  the same reason a new flag in the upload step must wait until the tool that knows it is published on that branch.
+- `npx wrangler` (unpinned dependency tree) runs only in the upload jobs, which never see the signing key and cannot push,
+  and starts in an empty directory outside the checkout. `learn-gate` is the one job that reads the network before a seal; it holds
+  nothing (see "The Learn pointer and its gate" and "The emergency pointer" below), and `publish` runs only after it
+  passed. The prod upload jobs run in `prod-refresh` (no second approval).
+- Both seal jobs stop before the key step when the version (the branch commit count) is not above the version of the bundle
+  at the tip, if a key the env trusts signed that bundle for the env: on an append-only branch the count is always higher,
+  so this means a rewritten history. The refresh also stops when that bundle is newer than the newest publish that the
+  history confirms: the history was rewritten without getting shorter, and the last publish is no longer found in it.
+  Restore the history, or the bundle file if only that was changed. The mirror's history gives the floor of a publish and
+  the source of a refresh.
+- Neither seal job re-seals after a rejected push: a refresh that lost a race to a publish is dropped; a publish that lost a
+  race to a refresh fails with "re-run this job"; when the commit that landed touches none of docs/, tools/, published/,
+  the one mirror commit is replayed on top of it.
 - Uploads run one at a time per env (concurrency group `config-upload-<env>`) and always upload the branch TIP's
   mirror; `config-tool publish` first reads the live versions and never overwrites a newer one.
+- The actions are pinned to commit SHAs. Dependabot (`.github/dependabot.yml`, read from `main`) proposes updates as pull
+  requests to `dev`; take each one to `staging` and `main` as well, because the scheduled refresh runs `main`'s workflow file.
+- `tools/test/` runs the scripts of `publish.yml` in temporary repositories, on a fixed commit of `main` and with throwaway
+  keys: `node --test tools/test/*.test.mjs`. It needs the full history (`git fetch origin main`), no network and no secret.
 
 ## Where a publish lands
 
@@ -330,6 +354,10 @@ node tools/config-tool.mjs learn-gate docs/ --env <dev|staging|prod> --published
    mismatch: decoded length ≠ `size_bytes`, sha256 ≠ `sha256`, the pack's `schema` or `version` ≠ the entry's, any
    other HTTP status (404 included), and on prod a pack whose `env` is not `prod` or a course whose `stage` is not
    `released`. A data host that stays unreachable after the retries fails too: re-run the job, or remove `learn`.
+
+Limit: step 3 compares with the signed mirror file of the event commit. It checks the signature, not that the file is the
+last publish, so "unchanged" means "equal to a pointer that was published before". Read the docs diff before approving
+and treat a change under `published/` in a pull request as an error: only the workflow writes there.
 
 The job summary lists, per pack, each course's stage and its old and new `contentHash`, and a text diff of the changed
 fields against the previously published pack. It is informational: the prod reviewer reads it before approving the
