@@ -121,6 +121,38 @@ test('a shortened branch history stops publish and refresh before anything is se
   }
 })
 
+test('refresh, locate step: a history rebuilt at the same length stops when it no longer confirms the bundle at the tip', (t) => {
+  // Re-creates every commit of `range` with the same tree and the same (re-created) parents, so only the ids change.
+  const rebuild = (range) => {
+    const repo = tempRepo(t)
+    const [head, count] = [repo.git('rev-parse', 'HEAD'), repo.git('rev-list', '--count', 'HEAD')]
+    const ids = new Map()
+    for (const line of repo.git('rev-list', '--topo-order', '--reverse', '--parents', range).split('\n')) {
+      const [commit, ...parents] = line.split(' ')
+      ids.set(commit, repo.git('commit-tree', ...parents.flatMap((p) => ['-p', ids.get(p) ?? p]), '-m', `rebuilt ${commit}`, `${commit}^{tree}`))
+    }
+    repo.git('reset', '-q', '--hard', ids.get(head))
+    assert.equal(repo.git('rev-list', '--count', 'HEAD'), count, range)
+    assert.equal(repo.git('rev-parse', 'HEAD^{tree}'), repo.git('rev-parse', `${head}^{tree}`), range)
+    return { repo, res: repo.step(locate(), { ENV: 'prod', REF: 'main' }) }
+  }
+  // The commit that v110 names is still there: the last publish is confirmed and refreshed as usual.
+  const kept = rebuild('HEAD~2..HEAD')
+  assert.equal(kept.res.code, 0, kept.res.out)
+  assert.equal(kept.repo.exported().PUBLISHED_SHA, kept.repo.git('rev-parse', BASE_SOURCE.sha))
+  // It was re-created: only older publishes are confirmed.
+  for (const range of ['HEAD~3..HEAD', 'HEAD~6..HEAD']) {
+    const { repo, res } = rebuild(range)
+    assert.equal(res.code, 1, `${range}: ${res.out}`)
+    assert.match(res.out, /::error::the prod bundle at the tip of main is v110, above the newest publish that the history of main confirms \(v\d+\) — the branch history was rewritten/, range)
+    assert.deepEqual(repo.exported(), {}, range)
+  }
+  // Every commit was re-created: no publish is confirmed.
+  const whole = rebuild('HEAD')
+  assert.notEqual(whole.res.code, 0, whole.res.out)
+  assert.deepEqual(whole.repo.exported(), {})
+})
+
 test('a gitSha that is not an ancestor of the commit does not count', (t) => {
   const { repo, publish, verifier } = devRepo(t)
   const good = publish()

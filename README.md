@@ -36,6 +36,7 @@ the gateway runs the restrictive compiled fallback (tier-2 off).
 - **The refresh re-seals that publish.** When the mirror at the tip is something else, the refresh writes the published
   content over it at a new version and then ends **red**; `refresh-upload` still uploads the repaired mirror. Find out who
   changed `published/`; the next refresh is green. `publish` prints a warning in the same case and replaces the mirror.
+  A rewritten history is not repaired this way (see "Both seal jobs stop" below).
 - **Two commits published at the same highest version**: the refresh refuses, and one publish settles it. **No bundle under a
   trusted key** (first publish, or a rotation that dropped the old kid): the refresh fails, and `publish` continues from
   floor 0 with a warning. Publish once after such a rotation.
@@ -50,8 +51,10 @@ the gateway runs the restrictive compiled fallback (tier-2 off).
   passed. The prod upload jobs run in `prod-refresh` (no second approval).
 - Both seal jobs stop before the key step when the version (the branch commit count) is not above the version of the bundle
   at the tip, if a key the env trusts signed that bundle for the env: on an append-only branch the count is always higher,
-  so this means a rewritten history. Restore the history, or the bundle file if only that was changed. The mirror's history
-  gives the floor of a publish and the source of a refresh.
+  so this means a rewritten history. The refresh also stops when that bundle is newer than the newest publish that the
+  history confirms: the history was rewritten without getting shorter, and the last publish is no longer found in it.
+  Restore the history, or the bundle file if only that was changed. The mirror's history gives the floor of a publish and
+  the source of a refresh.
 - Neither seal job re-seals after a rejected push: a refresh that lost a race to a publish is dropped; a publish that lost a
   race to a refresh fails with "re-run this job"; when the commit that landed touches none of docs/, tools/, published/,
   the one mirror commit is replayed on top of it.
