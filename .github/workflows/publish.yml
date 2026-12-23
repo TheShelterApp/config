@@ -47,10 +47,12 @@
 # (actions/runner-images#14748). Move to ubuntu-26.04 deliberately, after a green run on dev.
 #
 # Invariants this file relies on — DO NOT rewrite the history of dev/staging/main: the sealed version is the commit
-# count of the branch tip (monotonic only while history is append-only; both seal jobs fail loudly when the count is
-# not above the version of the validly signed bundle at the tip), the mirror's history is the record of what was last
-# published (the version floor and the refresh source), and the published `gitSha` must stay reachable. Actions are
-# pinned to full SHAs because this workflow holds a signing key (.github/dependabot.yml proposes updates on dev).
+# count of the branch tip (monotonic only while history is append-only), the mirror's history is the record of what was
+# last published (the version floor and the refresh source), and the published `gitSha` must stay reachable. Two checks
+# against the validly signed bundle at the tip stop a run before the key step: both seal jobs fail when the commit count
+# is not above its version, and `refresh` also fails when it is newer than the newest publish that the history confirms.
+# Actions are pinned to full SHAs because this workflow holds a signing key (.github/dependabot.yml proposes updates on
+# dev).
 name: config
 on:
   push:
@@ -359,7 +361,7 @@ jobs:
           LATEST=$(node "$V" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print source)
           TIP=$(node "$V" "$UPLOAD/data/$MIRROR" --doc bundle --env "$ENV" --print source)
           if [ "$TIP" != "$LATEST" ]; then
-            echo "::error::the $ENV mirror at the tip ($TIP) is not the last published bundle ($LATEST); nothing is uploaded. Run the refresh, which repairs the mirror"
+            echo "::error::the $ENV mirror at the tip ($TIP) is not the last published bundle ($LATEST); nothing is uploaded. Run the refresh, which repairs the mirror or says what to restore"
             exit 1
           fi
           TOOL_SHA=${LATEST% *}
@@ -388,8 +390,9 @@ jobs:
   # i.e. exactly what was last approved and published. The history is append-only, so the content does not depend on
   # what the mirror file at the tip holds: a push that is still waiting on the prod reviewer, an edited or replaced
   # bundle.json, or a foreign commit can never be released by the schedule. When the mirror at the tip is not that last
-  # publish, the job repairs it with the same re-seal and then ends RED, so that somebody looks. The version (commit
-  # count) only grows (checked), so consumer version floors accept it.
+  # publish, the job repairs it with the same re-seal and then ends RED, so that somebody looks. The exception is a
+  # validly signed bundle at the tip that is NEWER than every publish the history confirms: the history was rewritten, so
+  # the job stops and seals nothing. The version (commit count) only grows (checked), so consumer version floors accept it.
   # Each leg runs in an environment only so it can read that env's secrets/variables: `prod-refresh` (no reviewer,
   # branch main) for prod, `dev` / `staging` for the others. Keyed on the MATRIX, not github.ref_name — a scheduled
   # run's ref is always main, which would hand the prod key to the dev/staging legs.
@@ -439,6 +442,12 @@ jobs:
           LATEST=$(node "$V" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print source)
           PUBLISHED_SHA=${LATEST% *}
           PUBLISHED=${LATEST#* }
+          # On an append-only branch the validly signed bundle at the tip is itself in that lookup, so it is never newer
+          # than the result. If it is, the lookup no longer sees the last publish: seal nothing.
+          if [ "$AT_TIP" -gt "$PUBLISHED" ]; then
+            echo "::error::the $ENV bundle at the tip of $REF is v$AT_TIP, above the newest publish that the history of $REF confirms (v$PUBLISHED) — the branch history was rewritten; restore it before refreshing"
+            exit 1
+          fi
           # The mirror at the tip must be that publish, every file of it. If not, this run repairs it and ends red.
           ALTERED=
           [ "$(node "$V" "$MIRROR" --doc bundle --env "$ENV" --print source)" = "$LATEST" ] || ALTERED=" bundle"
@@ -557,7 +566,7 @@ jobs:
           LATEST=$(node "$V" --latest-in-history "$MIRROR" --ref HEAD --doc bundle --env "$ENV" --print source)
           TIP=$(node "$V" "$UPLOAD/data/$MIRROR" --doc bundle --env "$ENV" --print source)
           if [ "$TIP" != "$LATEST" ]; then
-            echo "::error::the $ENV mirror at the tip ($TIP) is not the last published bundle ($LATEST); nothing is uploaded. Run the refresh, which repairs the mirror"
+            echo "::error::the $ENV mirror at the tip ($TIP) is not the last published bundle ($LATEST); nothing is uploaded. Run the refresh, which repairs the mirror or says what to restore"
             exit 1
           fi
           TOOL_SHA=${LATEST% *}
