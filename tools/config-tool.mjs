@@ -20283,7 +20283,10 @@ var SWITCH_NAMES = [
   "news_preview",
   "area_history",
   /** "Ask the guides" in Prepare (SHLTR-109, on-device model). Builds that predate it ignore its entries. */
-  "ai_guide_ask"
+  "ai_guide_ask",
+  /** USGS "Did You Feel It?" responses on the map (SHLTR-196): off = no request to USGS and no item. Builds that predate it
+   *  ignore its entries. */
+  "usgs_dyfi"
 ];
 var localizedText = (max) => external_exports.strictObject({ en: external_exports.string().min(1).max(max), ru: external_exports.string().min(1).max(max).optional() });
 var buildBounds = { min_build: external_exports.int().min(1).optional(), max_build: external_exports.int().min(1).optional() };
